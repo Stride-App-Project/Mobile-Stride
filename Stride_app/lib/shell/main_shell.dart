@@ -1,0 +1,127 @@
+import 'package:flutter/material.dart';
+import '../core/theme/app_colors.dart';
+import '../features/home/presentation/home_screen.dart';
+
+class MainShell extends StatefulWidget {
+  const MainShell({super.key});
+
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int _index = 0;
+
+  static const _items = [
+    _NavItem('Beranda', Icons.home_outlined),
+    _NavItem('Aktivitas', Icons.show_chart),
+    _NavItem('Komunitas', Icons.people_outline),
+    _NavItem('Profil', Icons.person_outline),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: IndexedStack(
+        index: _index,
+        children: const [
+          HomeScreen(),
+          _Placeholder('Aktivitas'),
+          _Placeholder('Komunitas'),
+          _Placeholder('Profil'),
+        ],
+      ),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          border: Border(top: BorderSide(color: AppColors.border)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                for (var i = 0; i < _items.length; i++)
+                  Expanded(
+                    child: _NavButton(
+                      item: _items[i],
+                      selected: i == _index,
+                      onTap: () => setState(() => _index = i),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem {
+  const _NavItem(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+class _NavButton extends StatelessWidget {
+  const _NavButton({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _NavItem item;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? AppColors.primary : AppColors.textGrey;
+    return InkWell(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 44,
+            height: 28,
+            decoration: BoxDecoration(
+              color: selected
+                  ? AppColors.primary.withOpacity(0.12)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(item.icon, size: 20, color: color),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            item.label,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Placeholder extends StatelessWidget {
+  const _Placeholder(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Center(
+      child: Text(
+        '$title (segera hadir)',
+        style: const TextStyle(color: AppColors.textGrey),
+      ),
+    ),
+  );
+}

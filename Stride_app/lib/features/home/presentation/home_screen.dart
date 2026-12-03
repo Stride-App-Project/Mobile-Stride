@@ -2,14 +2,18 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/stride_logo.dart';
-import '../../activity/data/dummy_activities.dart';
+import '../../activity/data/activity_repository.dart';
+import '../../activity/presentation/activity_detail_screen.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../tracking/presentation/select_activity_screen.dart';
 import '../widgets/recent_activity_tile.dart';
 import '../widgets/weekly_summary_card.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.onSeeAll});
+
+  /// Dipanggil saat "Lihat semua" ditekan (pindah ke tab Aktivitas)
+  final VoidCallback? onSeeAll;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +39,7 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(height: 12),
                 Text(
                   'Halo, ${AuthRepository.instance.currentUser?.name ?? 'Rina'}',
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 26,
                     fontWeight: FontWeight.w700,
                     color: AppColors.textDark,
@@ -69,9 +73,7 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ),
                     GestureDetector(
-                      onTap: () {
-                        // TODO: buka daftar semua aktivitas
-                      },
+                      onTap: onSeeAll,
                       child: const Text(
                         'Lihat semua +',
                         style: TextStyle(
@@ -84,13 +86,39 @@ class HomeScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                for (final a in dummyActivities)
-                  RecentActivityTile(
-                    activity: a,
-                    onTap: () {
-                      // TODO: buka detail aktivitas
-                    },
-                  ),
+                ListenableBuilder(
+                  listenable: ActivityRepository.instance,
+                  builder: (context, _) {
+                    final recent =
+                    ActivityRepository.instance.all.take(3).toList();
+                    if (recent.isEmpty) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(
+                          child: Text(
+                            'Belum ada aktivitas. Yuk, mulai yang pertama!',
+                            style: TextStyle(
+                                fontSize: 12, color: AppColors.textGrey),
+                          ),
+                        ),
+                      );
+                    }
+                    return Column(
+                      children: [
+                        for (final a in recent)
+                          RecentActivityTile(
+                            activity: a,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    ActivityDetailScreen(activity: a),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
               ],
             ),
           ),

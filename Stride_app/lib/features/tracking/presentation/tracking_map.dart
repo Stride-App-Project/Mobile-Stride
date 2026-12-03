@@ -1,151 +1,206 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import '../../../core/constants/map_config.dart';
 import '../../../core/theme/app_colors.dart';
 
-/// Peta placeholder (digambar dengan kode). Nanti diganti peta asli + rute GPS.
-class TrackingMap extends StatelessWidget {
-  const TrackingMap({super.key, required this.visibleHeight});
+// ---------- Bagian yang dipakai bersama ----------
 
-  /// Tinggi area peta yang terlihat (di atas panel bawah)
-  final double visibleHeight;
+TileLayer _tiles() => TileLayer(
+  urlTemplate: MapConfig.tileUrl,
+  userAgentPackageName: MapConfig.userAgentPackage,
+);
+
+Widget _dot(Color color) => Container(
+  decoration: BoxDecoration(
+    color: color,
+    shape: BoxShape.circle,
+    border: Border.all(color: Colors.white, width: 2),
+  ),
+);
+
+Widget _ring() => Container(
+  decoration: BoxDecoration(
+    color: Colors.white,
+    shape: BoxShape.circle,
+    border: Border.all(color: AppColors.primary, width: 3),
+    boxShadow: const [
+      BoxShadow(color: Color(0x33000000), blurRadius: 4),
+    ],
+  ),
+);
+
+/// Garis rute + penanda awal dan posisi akhir/sekarang
+List<Widget> _routeLayers(List<LatLng> route, {LatLng? end}) {
+  return [
+    if (route.length >= 2)
+      PolylineLayer(
+        polylines: [
+          Polyline(
+            points: route,
+            strokeWidth: 5,
+            color: AppColors.primary,
+            borderStrokeWidth: 2,
+            borderColor: Colors.white,
+          ),
+        ],
+      ),
+    MarkerLayer(
+      markers: [
+        if (route.isNotEmpty)
+          Marker(
+            point: route.first,
+            width: 14,
+            height: 14,
+            child: _dot(AppColors.textDark),
+          ),
+        if (end != null)
+          Marker(point: end, width: 20, height: 20, child: _ring()),
+      ],
+    ),
+  ];
+}
+
+class _Attribution extends StatelessWidget {
+  const _Attribution({this.bottom = 6});
+  final double bottom;
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _TrackingMapPainter(visibleHeight),
-      size: Size.infinite,
+    return Align(
+      alignment: Alignment.bottomLeft,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(8, 0, 0, bottom),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.75),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            MapConfig.attribution,
+            style: const TextStyle(fontSize: 8, color: AppColors.textGrey),
+          ),
+        ),
+      ),
     );
   }
 }
 
-class _TrackingMapPainter extends CustomPainter {
-  _TrackingMapPainter(this.visibleHeight);
-  final double visibleHeight;
+// ---------- Peta live untuk layar Tracking ----------
 
-  // Titik rute (0..1) relatif terhadap area peta yang terlihat
-  static const _route = <Offset>[
-    Offset(.29, .75), Offset(.60, .89), Offset(.77, .54),
-    Offset(.73, .40), Offset(.40, .12), Offset(.22, .48),
-    Offset(.215, .58), Offset(.29, .75),
-  ];
+class TrackingMap extends StatefulWidget {
+  const TrackingMap({
+    super.key,
+    required this.controller,
+    required this.route,
+    required this.current,
+  });
 
-  void _text(Canvas c, String t, Offset center, double size, Color color,
-      {FontWeight weight = FontWeight.w500, double spacing = 0}) {
-    final tp = TextPainter(
-      text: TextSpan(
-        text: t,
-        style: TextStyle(
-          fontSize: size,
-          color: color,
-          fontWeight: weight,
-          letterSpacing: spacing,
+  final MapController controller;
+  final List<LatLng> route;
+  final LatLng? current;
+
+  @override
+  State<TrackingMap> createState() => _TrackingMapState();
+}
+
+class _TrackingMapState extends State<TrackingMap> {
+  static const _zoom = 17.0;
+  bool _ready = false;
+
+  @override
+  void didUpdateWidget(covariant TrackingMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final c = widget.current;
+    if (_ready && c != null && c != oldWidget.current) {
+      // Peta mengikuti posisi pengguna
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _ready) {
+          widget.controller.move(c, widget.controller.camera.zoom);
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        FlutterMap(
+          mapController: widget.controller,
+          options: MapOptions(
+            initialCenter: widget.current ?? MapConfig.defaultCenter,
+            initialZoom: _zoom,
+            interactionOptions: const InteractionOptions(
+              flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+            ),
+            onMapReady: () {
+              _ready = true;
+              final c = widget.current;
+              if (c != null) widget.controller.move(c, _zoom);
+            },
+          ),
+          children: [
+            _tiles(),
+            ..._routeLayers(widget.route, end: widget.current),
+          ],
+        ),
+        // Naik sedikit supaya tidak tertutup panel bawah
+        const _Attribution(bottom: 70),
+      ],
+    );
+  }
+}
+
+// ---------- Kartu peta statis (Ringkasan & Detail) ----------
+
+class MapCard extends StatelessWidget {
+  const MapCard({super.key, required this.route, this.height = 230});
+
+  final List<LatLng> route;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: SizedBox(
+        height: height,
+        width: double.infinity,
+        child: route.length < 2
+            ? Container(
+          color: const Color(0xFFEEF1EC),
+          alignment: Alignment.center,
+          child: const Text(
+            'Rute belum tersedia',
+            style: TextStyle(fontSize: 12, color: AppColors.textGrey),
+          ),
+        )
+            : Stack(
+          fit: StackFit.expand,
+          children: [
+            FlutterMap(
+              options: MapOptions(
+                initialCameraFit: CameraFit.coordinates(
+                  coordinates: route,
+                  padding: const EdgeInsets.all(36),
+                  maxZoom: 18,
+                ),
+                interactionOptions: const InteractionOptions(
+                  flags: InteractiveFlag.none,
+                ),
+              ),
+              children: [
+                _tiles(),
+                ..._routeLayers(route, end: route.last),
+              ],
+            ),
+            const _Attribution(),
+          ],
         ),
       ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(c, center - Offset(tp.width / 2, tp.height / 2));
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = visibleHeight.clamp(200.0, size.height);
-
-    // latar
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFEEF1EC));
-
-    // sungai
-    final river = Path()
-      ..moveTo(w * .12, 0)
-      ..cubicTo(w * .22, h * .15, w * .04, h * .30, w * .14, h * .50)
-      ..cubicTo(w * .24, h * .68, w * .10, h * .85, w * .16, size.height);
-    canvas.drawPath(
-      river,
-      Paint()
-        ..color = const Color(0xFFCFE3F0)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = w * .10
-        ..strokeCap = StrokeCap.round,
-    );
-
-    // blok bangunan di kanan
-    final block = Paint()..color = const Color(0xFFE4E8EE);
-    for (final r in [
-      Rect.fromLTWH(w * .90, h * .30, w * .08, h * .08),
-      Rect.fromLTWH(w * .90, h * .44, w * .08, h * .08),
-      Rect.fromLTWH(w * .90, h * .58, w * .08, h * .08),
-    ]) {
-      canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(6)), block);
-    }
-
-    // jalan
-    final road = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 10;
-    canvas.drawLine(Offset(0, h * .13), Offset(w, h * .13), road);
-    canvas.drawLine(Offset(w * .88, 0), Offset(w * .88, size.height), road);
-    canvas.drawRect(Rect.fromLTRB(w * .24, h * .17, w * .84, h * .81), road);
-    canvas.drawRect(Rect.fromLTRB(w * .27, h * .20, w * .81, h * .78), road);
-
-    // taman
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTRB(w * .29, h * .22, w * .79, h * .77),
-        const Radius.circular(6),
-      ),
-      Paint()..color = const Color(0xFFD7E8CB),
-    );
-
-    // label
-    _text(canvas, 'Jl. Gerbang Pemuda', Offset(w * .30, h * .05), 9,
-        AppColors.hint);
-    _text(canvas, 'SENAYAN', Offset(w * .54, h * .45), 12,
-        const Color(0xFF7C8A72),
-        weight: FontWeight.w700, spacing: 1);
-    _text(canvas, 'Gelora Bung Karno', Offset(w * .54, h * .50), 9,
-        const Color(0xFF8A9680));
-
-    // rute
-    final pts = _route.map((o) => Offset(o.dx * w, o.dy * h)).toList();
-    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
-    for (final p in pts.skip(1)) {
-      path.lineTo(p.dx, p.dy);
-    }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 9
-        ..strokeJoin = StrokeJoin.round
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = AppColors.primary
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
-        ..strokeJoin = StrokeJoin.round
-        ..strokeCap = StrokeCap.round,
-    );
-
-    // titik awal & posisi sekarang
-    canvas.drawCircle(pts.first, 5, Paint()..color = Colors.white);
-    canvas.drawCircle(pts.first, 3.5, Paint()..color = AppColors.textDark);
-    final now = Offset(w * .28, h * .80);
-    canvas.drawCircle(now, 5, Paint()..color = Colors.white);
-    canvas.drawCircle(
-      now,
-      4,
-      Paint()
-        ..color = AppColors.primary
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
     );
   }
-
-  @override
-  bool shouldRepaint(covariant _TrackingMapPainter old) =>
-      old.visibleHeight != visibleHeight;
 }

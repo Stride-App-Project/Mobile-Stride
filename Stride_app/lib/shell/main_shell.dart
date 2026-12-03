@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
+import '../features/activity/presentation/activity_list_screen.dart';
 import '../features/home/presentation/home_screen.dart';
 
 class MainShell extends StatefulWidget {
@@ -25,11 +26,11 @@ class _MainShellState extends State<MainShell> {
       backgroundColor: AppColors.background,
       body: IndexedStack(
         index: _index,
-        children: const [
-          HomeScreen(),
-          _Placeholder('Aktivitas'),
-          _Placeholder('Komunitas'),
-          _Placeholder('Profil'),
+        children: [
+          HomeScreen(onSeeAll: () => setState(() => _index = 1)),
+          const ActivityListScreen(),
+          const _Placeholder('Komunitas'),
+          const _Placeholder('Profil'),
         ],
       ),
       bottomNavigationBar: Container(

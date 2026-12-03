@@ -30,6 +30,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
   StreamSubscription<Position>? _gpsSub;
 
   bool _paused = false;
+  bool _is3D = false;
   int _seconds = 0;
   double _km = 0;
   final DateTime _startedAt = DateTime.now();
@@ -287,37 +288,56 @@ class _TrackingScreenState extends State<TrackingScreen> {
               controller: _mapController,
               route: _route,
               current: _current,
+              is3D: _is3D,
             ),
           ),
 
-          // Chip jenis aktivitas & status GPS
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _MapChip(
-                    leading: Icon(widget.type.icon,
-                        size: 14, color: AppColors.primary),
-                    label: widget.type.shortLabel,
-                    bold: true,
-                  ),
-                  _MapChip(
-                    leading: _paused
-                        ? const Icon(Icons.pause,
-                        size: 12, color: AppColors.primary)
-                        : Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: gps.color,
-                        shape: BoxShape.circle,
+          // Chip jenis aktivitas, status GPS, dan toggle 2D/3D (diposisikan di paling atas)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Row(
+                  children: [
+                    _MapChip(
+                      leading: Icon(widget.type.icon,
+                          size: 14, color: AppColors.primary),
+                      label: widget.type.shortLabel,
+                      bold: true,
+                    ),
+                    const SizedBox(width: 8),
+                    _MapChip(
+                      leading: _paused
+                          ? const Icon(Icons.pause,
+                          size: 12, color: AppColors.primary)
+                          : Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: gps.color,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      label: _paused ? 'Dijeda' : gps.label,
+                    ),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: () => setState(() => _is3D = !_is3D),
+                      child: _MapChip(
+                        leading: Icon(
+                          _is3D ? Icons.threed_rotation : Icons.map_outlined,
+                          size: 14,
+                          color: _is3D ? AppColors.primary : AppColors.textDark,
+                        ),
+                        label: _is3D ? '3D' : '2D',
+                        bold: true,
                       ),
                     ),
-                    label: _paused ? 'Dijeda' : gps.label,
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

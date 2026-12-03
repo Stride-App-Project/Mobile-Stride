@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+
 import '../../../core/constants/map_config.dart';
 import '../../../core/theme/app_colors.dart';
 
@@ -24,9 +25,7 @@ Widget _ring() => Container(
     color: Colors.white,
     shape: BoxShape.circle,
     border: Border.all(color: AppColors.primary, width: 3),
-    boxShadow: const [
-      BoxShadow(color: Color(0x33000000), blurRadius: 4),
-    ],
+    boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 4)],
   ),
 );
 
@@ -95,11 +94,13 @@ class TrackingMap extends StatefulWidget {
     required this.controller,
     required this.route,
     required this.current,
+    this.is3D = false,
   });
 
   final MapController controller;
   final List<LatLng> route;
   final LatLng? current;
+  final bool is3D;
 
   @override
   State<TrackingMap> createState() => _TrackingMapState();
@@ -128,24 +129,36 @@ class _TrackingMapState extends State<TrackingMap> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        FlutterMap(
-          mapController: widget.controller,
-          options: MapOptions(
-            initialCenter: widget.current ?? MapConfig.defaultCenter,
-            initialZoom: _zoom,
-            interactionOptions: const InteractionOptions(
-              flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+        ClipRect(
+          child: Transform(
+            transform: widget.is3D
+                ? (Matrix4.identity()
+                    ..setEntry(3, 2, 0.0015)
+                    ..rotateX(-0.55)
+                    ..scale(2.1, 2.1, 1.0)
+..translate(0.0, -90.0, 0.0))
+                : Matrix4.identity(),
+            alignment: Alignment.center,
+            child: FlutterMap(
+              mapController: widget.controller,
+              options: MapOptions(
+                initialCenter: widget.current ?? MapConfig.defaultCenter,
+                initialZoom: _zoom,
+                interactionOptions: const InteractionOptions(
+                  flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                ),
+                onMapReady: () {
+                  _ready = true;
+                  final c = widget.current;
+                  if (c != null) widget.controller.move(c, _zoom);
+                },
+              ),
+              children: [
+                _tiles(),
+                ..._routeLayers(widget.route, end: widget.current),
+              ],
             ),
-            onMapReady: () {
-              _ready = true;
-              final c = widget.current;
-              if (c != null) widget.controller.move(c, _zoom);
-            },
           ),
-          children: [
-            _tiles(),
-            ..._routeLayers(widget.route, end: widget.current),
-          ],
         ),
         // Naik sedikit supaya tidak tertutup panel bawah
         const _Attribution(bottom: 70),
@@ -156,50 +169,182 @@ class _TrackingMapState extends State<TrackingMap> {
 
 // ---------- Kartu peta statis (Ringkasan & Detail) ----------
 
-class MapCard extends StatelessWidget {
-  const MapCard({super.key, required this.route, this.height = 230});
+class MapCard extends StatefulWidget {
+  const MapCard({
+    super.key,
+    required this.route,
+    this.height = 230,
+    this.onPlayPressed,
+    this.showModeToggle = true,
+  });
 
   final List<LatLng> route;
   final double height;
+  final VoidCallback? onPlayPressed;
+  final bool showModeToggle;
+
+  @override
+  State<MapCard> createState() => _MapCardState();
+}
+
+class _MapCardState extends State<MapCard> {
+  bool _is3D = false;
 
   @override
   Widget build(BuildContext context) {
+    final route = widget.route;
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: SizedBox(
-        height: height,
+        height: widget.height,
         width: double.infinity,
         child: route.length < 2
             ? Container(
-          color: const Color(0xFFEEF1EC),
-          alignment: Alignment.center,
-          child: const Text(
-            'Rute belum tersedia',
-            style: TextStyle(fontSize: 12, color: AppColors.textGrey),
-          ),
-        )
+                color: const Color(0xFFEEF1EC),
+                alignment: Alignment.center,
+                child: const Text(
+                  'Rute belum tersedia',
+                  style: TextStyle(fontSize: 12, color: AppColors.textGrey),
+                ),
+              )
             : Stack(
-          fit: StackFit.expand,
-          children: [
-            FlutterMap(
-              options: MapOptions(
-                initialCameraFit: CameraFit.coordinates(
-                  coordinates: route,
-                  padding: const EdgeInsets.all(36),
-                  maxZoom: 18,
-                ),
-                interactionOptions: const InteractionOptions(
-                  flags: InteractiveFlag.none,
-                ),
+                fit: StackFit.expand,
+                children: [
+                  ClipRect(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      child: Transform(
+                        key: ValueKey(_is3D),
+                        transform: _is3D
+                            ? (Matrix4.identity()
+                                ..setEntry(3, 2, 0.0015)
+                                ..rotateX(-0.55)
+                                ..scale(2.1, 2.1, 1.0)
+..translate(0.0, -90.0, 0.0))
+                            : Matrix4.identity(),
+                        alignment: Alignment.center,
+                        child: FlutterMap(
+                          options: MapOptions(
+                            initialCameraFit: CameraFit.coordinates(
+                              coordinates: route,
+                              padding: const EdgeInsets.all(36),
+                              maxZoom: 18,
+                            ),
+                            interactionOptions: const InteractionOptions(
+                              flags: InteractiveFlag.none,
+                            ),
+                          ),
+                          children: [
+                            _tiles(),
+                            ..._routeLayers(route, end: route.last),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const _Attribution(),
+
+                  // Overlays: Toggle 2D/3D & Play Button
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.showModeToggle)
+                          GestureDetector(
+                            onTap: () => setState(() => _is3D = !_is3D),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _is3D
+                                    ? AppColors.primary
+                                    : Colors.white.withOpacity(0.9),
+                                borderRadius: BorderRadius.circular(14),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x1A000000),
+                                    blurRadius: 4,
+                                    offset: Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    _is3D
+                                        ? Icons.threed_rotation
+                                        : Icons.map_outlined,
+                                    size: 13,
+                                    color: _is3D
+                                        ? Colors.white
+                                        : AppColors.textDark,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _is3D ? '3D' : '2D',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: _is3D
+                                          ? Colors.white
+                                          : AppColors.textDark,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (widget.onPlayPressed != null) ...[
+                          const SizedBox(width: 6),
+                          GestureDetector(
+                            onTap: widget.onPlayPressed,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(14),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x333BA776),
+                                    blurRadius: 6,
+                                    offset: Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(
+                                    Icons.play_arrow,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
+                                  SizedBox(width: 3),
+                                  Text(
+                                    'Putar',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              children: [
-                _tiles(),
-                ..._routeLayers(route, end: route.last),
-              ],
-            ),
-            const _Attribution(),
-          ],
-        ),
       ),
     );
   }

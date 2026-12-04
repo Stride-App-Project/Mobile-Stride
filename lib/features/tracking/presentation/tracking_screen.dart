@@ -1,8 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart' show MapController;
+import 'package:geolocator/geolocator.dart' hide ActivityType;
+import 'package:latlong2/latlong.dart';
+import '../../../core/services/location_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
 import '../../activity/domain/activity.dart';
+import 'activity_summary_screen.dart';
 import 'tracking_map.dart';
 
 class TrackingScreen extends StatefulWidget {
@@ -17,43 +22,191 @@ class TrackingScreen extends StatefulWidget {
 class _TrackingScreenState extends State<TrackingScreen> {
   static const _softOrange = Color(0xFFFFEFE6);
   static const _red = Color(0xFFE5484D);
-  static const _gpsGreen = Color(0xFF3BA776);
+  static const _green = Color(0xFF3BA776);
+  static const _amber = Color(0xFFE0A100);
   static const _sheetBase = 230.0;
 
   Timer? _timer;
+  StreamSubscription<Position>? _gpsSub;
+
   bool _paused = false;
   int _seconds = 0;
   double _km = 0;
+  final DateTime _startedAt = DateTime.now();
 
-  // SIMULASI: kecepatan tetap (detik per km). Nanti diganti data GPS asli.
-  int get _secPerKm => switch (widget.type) {
-    ActivityType.lari => 369, // 6:09 /km
-    ActivityType.jalan => 650, // 10:50 /km
-    ActivityType.sepeda => 243, // 14,8 km/jam
-  };
+  // Peta & rute
+  final MapController _mapController = MapController();
+  final List<LatLng> _route = [];
+  LatLng? _current;
+
+  // Data GPS
+  Position? _last; // posisi valid terakhir (dasar hitung jarak)
+  DateTime? _lastAt;
+  double? _accuracy; // meter, null = belum dapat sinyal
 
   bool get _isBike => widget.type == ActivityType.sepeda;
+
+  /// Batas kecepatan wajar (m/detik) untuk membuang lonjakan GPS
+  double get _maxMps => switch (widget.type) {
+    ActivityType.lari => 12,
+    ActivityType.jalan => 7,
+    ActivityType.sepeda => 25,
+  };
+
+  bool get _hasPace => _km >= 0.01;
+  int get _avgSecPerKm => _hasPace ? (_seconds / _km).round() : 0;
+
+  String get _paceText {
+    if (!_hasPace) return _isBike ? '--' : '--:--';
+    return _isBike
+        ? Formatters.speed(_avgSecPerKm)
+        : Formatters.pace(_avgSecPerKm);
+  }
 
   @override
   void initState() {
     super.initState();
     _startTimer();
+    _startGps();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _gpsSub?.cancel();
+    _mapController.dispose();
     super.dispose();
   }
 
+  // ---------- Timer (hanya menghitung durasi) ----------
   void _startTimer() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      setState(() {
-        _seconds++;
-        _km += 1 / _secPerKm;
-      });
+      setState(() => _seconds++);
     });
+  }
+
+  // ---------- GPS real-time ----------
+  Future<void> _startGps() async {
+    // 1. Cek & minta izin lokasi
+    final status = await LocationService.ensurePermission();
+    if (status != LocationStatus.granted) {
+      if (mounted) {
+        setState(() => _accuracy = null);
+        _showPermissionDialog(status);
+      }
+      return;
+    }
+
+    // 2. Ambil titik koordinat saat ini segera & pusatkan peta
+    try {
+      final initialPos = await LocationService.getCurrentPosition();
+      if (initialPos != null && mounted) {
+        _onPosition(initialPos);
+        _mapController.move(
+          LatLng(initialPos.latitude, initialPos.longitude),
+          17,
+        );
+      }
+    } catch (_) {}
+
+    // 3. Langsung dengarkan pembaruan koordinat GPS secara berkala
+    _gpsSub = LocationService.positionStream().listen(
+      _onPosition,
+      onError: (_) {
+        if (mounted) setState(() => _accuracy = null);
+      },
+    );
+  }
+
+  void _showPermissionDialog(LocationStatus status) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Izin Lokasi Diperlukan'),
+        content: Text(
+          status == LocationStatus.serviceDisabled
+              ? 'GPS perangkat belum aktif. Harap aktifkan GPS untuk merekam aktivitas.'
+              : 'Aplikasi membutuhkan izin lokasi untuk menampilkan posisi koordinat kamu secara real-time.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              LocationService.openSettings(status);
+            },
+            child: const Text('Pengaturan'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _onPosition(Position p) {
+    if (!mounted) return;
+    final point = LatLng(p.latitude, p.longitude);
+    setState(() {
+      _accuracy = p.accuracy;
+      _current = point;
+    });
+
+    // Jika ini posisi pertama, langsung pusatkan peta
+    if (_route.isEmpty) {
+      _mapController.move(point, 17);
+    }
+
+    // Saat dijeda atau sinyal buruk, jangan hitung jarak
+    if (_paused || p.accuracy > 30) return;
+
+    final now = DateTime.now();
+    final last = _last;
+    if (last == null || _lastAt == null) {
+      _last = p;
+      _lastAt = now;
+      setState(() => _route.add(point)); // titik awal rute
+      return;
+    }
+
+    final meters = Geolocator.distanceBetween(
+      last.latitude,
+      last.longitude,
+      p.latitude,
+      p.longitude,
+    );
+    final secs = now.difference(_lastAt!).inMilliseconds / 1000;
+
+    if (meters < 1) return; // getaran sinyal
+    if (secs > 0 && meters / secs > _maxMps) return; // lonjakan tidak wajar
+
+    setState(() {
+      _km += meters / 1000;
+      _route.add(point);
+    });
+    _last = p;
+    _lastAt = now;
+  }
+
+  Future<void> _recenter() async {
+    var c = _current;
+    if (c == null) {
+      final p = await LocationService.getCurrentPosition();
+      if (p != null) {
+        c = LatLng(p.latitude, p.longitude);
+        if (mounted) {
+          setState(() {
+            _current = c;
+            _accuracy = p.accuracy;
+          });
+        }
+      }
+    }
+    if (c != null && mounted) {
+      _mapController.move(c, 17);
+    }
   }
 
   void _togglePause() {
@@ -61,8 +214,20 @@ class _TrackingScreenState extends State<TrackingScreen> {
     if (_paused) {
       _timer?.cancel();
     } else {
+      // Saat lanjut, mulai ukur dari posisi baru
+      // supaya jarak selama jeda tidak ikut terhitung.
+      _last = null;
+      _lastAt = null;
       _startTimer();
     }
+  }
+
+  ({String label, Color color}) get _gpsStatus {
+    final a = _accuracy;
+    if (a == null) return (label: 'Mencari GPS…', color: AppColors.hint);
+    if (a <= 15) return (label: 'GPS akurat', color: _green);
+    if (a <= 30) return (label: 'Sinyal sedang', color: _amber);
+    return (label: 'Sinyal lemah', color: _red);
   }
 
   Future<void> _finish() async {
@@ -70,7 +235,8 @@ class _TrackingScreenState extends State<TrackingScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Selesaikan aktivitas?'),
-        content: const Text('Aktivitas akan disimpan ke riwayatmu.'),
+        content: const Text(
+            'Kamu bisa menamai dan menyimpannya di langkah berikutnya.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -86,14 +252,15 @@ class _TrackingScreenState extends State<TrackingScreen> {
     if (ok != true || !mounted) return;
 
     _timer?.cancel();
-    final messenger = ScaffoldMessenger.of(context);
-    Navigator.of(context).popUntil((route) => route.isFirst);
-    // TODO: simpan aktivitas ke riwayat
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          '${widget.type.shortLabel} ${Formatters.distance(_km)} km tercatat '
-              '(penyimpanan segera hadir)',
+    _gpsSub?.cancel();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => ActivitySummaryScreen(
+          type: widget.type,
+          distanceKm: _km,
+          durationSec: _seconds,
+          startedAt: _startedAt,
+          route: List<LatLng>.of(_route),
         ),
       ),
     );
@@ -103,14 +270,24 @@ class _TrackingScreenState extends State<TrackingScreen> {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final sheetH = _sheetBase + media.padding.bottom;
+    final gps = _gpsStatus;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: Stack(
+        fit: StackFit.expand,
         children: [
-          // Peta
-          Positioned.fill(
-            child: TrackingMap(visibleHeight: media.size.height - sheetH + 24),
+          // Peta asli (OpenStreetMap), berakhir di bawah panel
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: sheetH - 60,
+            child: TrackingMap(
+              controller: _mapController,
+              route: _route,
+              current: _current,
+            ),
           ),
 
           // Chip jenis aktivitas & status GPS
@@ -133,12 +310,12 @@ class _TrackingScreenState extends State<TrackingScreen> {
                         : Container(
                       width: 7,
                       height: 7,
-                      decoration: const BoxDecoration(
-                        color: _gpsGreen,
+                      decoration: BoxDecoration(
+                        color: gps.color,
                         shape: BoxShape.circle,
                       ),
                     ),
-                    label: _paused ? 'Dijeda' : 'GPS akurat',
+                    label: _paused ? 'Dijeda' : gps.label,
                   ),
                 ],
               ),
@@ -149,16 +326,19 @@ class _TrackingScreenState extends State<TrackingScreen> {
           Positioned(
             right: 16,
             bottom: sheetH + 12,
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                boxShadow: _shadow,
+            child: GestureDetector(
+              onTap: _recenter,
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: _shadow,
+                ),
+                child: const Icon(Icons.my_location,
+                    size: 18, color: AppColors.textDark),
               ),
-              child: const Icon(Icons.my_location,
-                  size: 18, color: AppColors.textDark),
             ),
           ),
 
@@ -176,7 +356,8 @@ class _TrackingScreenState extends State<TrackingScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         boxShadow: [
-          BoxShadow(color: Color(0x14000000), blurRadius: 16, offset: Offset(0, -4)),
+          BoxShadow(
+              color: Color(0x14000000), blurRadius: 16, offset: Offset(0, -4)),
         ],
       ),
       child: Column(
@@ -226,9 +407,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
               _Stat(value: Formatters.distance(_km), label: 'Jarak (km)'),
               _Stat(value: Formatters.duration(_seconds), label: 'Durasi'),
               _Stat(
-                value: _isBike
-                    ? Formatters.speed(_secPerKm)
-                    : Formatters.pace(_secPerKm),
+                value: _paceText,
                 label: _isBike ? 'Kecepatan (km/jam)' : 'Pace (menit/km)',
               ),
             ],
@@ -279,7 +458,8 @@ const _shadow = [
 ];
 
 class _MapChip extends StatelessWidget {
-  const _MapChip({required this.leading, required this.label, this.bold = false});
+  const _MapChip(
+      {required this.leading, required this.label, this.bold = false});
 
   final Widget leading;
   final String label;

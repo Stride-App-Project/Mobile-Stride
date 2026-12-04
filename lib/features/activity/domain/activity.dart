@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
+import '../../../core/utils/formatters.dart';
 
 enum ActivityType { lari, jalan, sepeda }
 
@@ -34,20 +36,57 @@ extension ActivityTypeX on ActivityType {
 
 class Activity {
   const Activity({
+    required this.id,
     required this.type,
     required this.title,
-    required this.dateLabel,
-    required this.distance,
-    required this.duration,
-    required this.pace,
+    required this.startedAt,
+    required this.distanceKm,
+    required this.durationSec,
+    this.location = 'Senayan, Jakarta',
+    this.calories = 0,
+    this.elevation = 0,
+    this.bestPaceSec = 0,
     this.mapVariant = 0,
+    this.route = const [],
   });
 
+  final String id;
   final ActivityType type;
   final String title;
-  final String dateLabel;
-  final String distance;
-  final String duration;
-  final String pace;
+  final DateTime startedAt;
+  final double distanceKm;
+  final int durationSec;
+  final String location;
+  final int calories;
+  final int elevation; // meter
+  final int bestPaceSec; // detik per km
   final int mapVariant;
+  final List<LatLng> route; // titik rute dari GPS
+
+  int get secPerKm =>
+      distanceKm > 0 ? (durationSec / distanceKm).round() : 0;
+
+  bool get isBike => type == ActivityType.sepeda;
+
+  // Teks siap tampil (dipakai kartu aktivitas)
+  String get distance => Formatters.distanceShort(distanceKm);
+  String get duration => Formatters.durationShort(durationSec);
+  String get pace =>
+      isBike ? Formatters.speed(secPerKm) : Formatters.pace(secPerKm);
+  String get dateLabel => Formatters.relativeDate(startedAt);
+
+  Activity copyWith({String? title, ActivityType? type}) => Activity(
+    id: id,
+    type: type ?? this.type,
+    title: title ?? this.title,
+    startedAt: startedAt,
+    distanceKm: distanceKm,
+    durationSec: durationSec,
+    location: location,
+    calories: calories,
+    elevation: elevation,
+    bestPaceSec: bestPaceSec,
+    mapVariant: mapVariant,
+    route: route,
+  );
 }

@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import '../../activity/domain/activity.dart';
 import '../../profile/data/profile_store.dart';
@@ -53,6 +54,8 @@ class CommunityPost {
     required this.likes,
     required this.comments,
     this.isLiked = false,
+    this.imageBytes,
+    this.caption,
   });
 
   final String id;
@@ -66,6 +69,8 @@ class CommunityPost {
   int likes;
   bool isLiked;
   final List<ActivityComment> comments;
+  final Uint8List? imageBytes;
+  final String? caption;
 }
 
 class AppNotificationItem {
@@ -81,8 +86,8 @@ class AppNotificationItem {
   final String title;
   final String subtitle;
   final String timeLabel;
-  final String section; // 'Hari ini' atau 'Kemarin'
-  final String iconType; // 'like', 'comment', 'follow', 'target', 'info'
+  final String section;
+  final String iconType;
   bool isUnread;
 }
 
@@ -142,7 +147,7 @@ class CommunityStore extends ChangeNotifier {
       followers: 84,
       following: 62,
       activitiesCount: ProfileStore.instance.totalActivities,
-      isFollowing: false,
+      isFollowing: true,
       isSelf: true,
     );
 
@@ -266,6 +271,35 @@ class CommunityStore extends ChangeNotifier {
 
   int get unreadNotificationCount =>
       notifications.where((n) => n.isUnread).length;
+
+  void addPhotoPost({
+    required String title,
+    required String caption,
+    Uint8List? imageBytes,
+    String distance = '3,50 km',
+    String duration = '24:00',
+    String pace = '6:51',
+  }) {
+    final self = users.firstWhere((u) => u.isSelf);
+    posts.insert(
+      0,
+      CommunityPost(
+        id: 'p_${DateTime.now().millisecondsSinceEpoch}',
+        user: self,
+        type: ActivityType.lari,
+        title: title.trim().isEmpty ? 'Momen olahraga hari ini' : title.trim(),
+        metaLabel: 'Lari · Baru saja · Jakarta',
+        distance: distance,
+        duration: duration,
+        pace: pace,
+        likes: 0,
+        comments: [],
+        imageBytes: imageBytes,
+        caption: caption.trim().isEmpty ? null : caption.trim(),
+      ),
+    );
+    notifyListeners();
+  }
 
   void toggleLike(CommunityPost post) {
     post.isLiked = !post.isLiked;

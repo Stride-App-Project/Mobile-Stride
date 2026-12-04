@@ -1,4 +1,6 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/app_colors.dart';
 import '../data/community_store.dart';
 import 'comments_screen.dart';
@@ -20,6 +22,169 @@ class CommunityScreen extends StatefulWidget {
 class _CommunityScreenState extends State<CommunityScreen> {
   final _store = CommunityStore.instance;
   bool _exploreMode = false;
+
+  void _openCreatePostSheet() {
+    final titleCtrl = TextEditingController();
+    final captionCtrl = TextEditingController();
+    Uint8List? selectedImage;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            Future<void> pickImage() async {
+              final picker = ImagePicker();
+              final file = await picker.pickImage(
+                source: ImageSource.gallery,
+                imageQuality: 80,
+              );
+              if (file != null) {
+                final bytes = await file.readAsBytes();
+                setModalState(() => selectedImage = bytes);
+              }
+            }
+
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                16,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Bagikan Aktivitas & Foto',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 20),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: titleCtrl,
+                      decoration: InputDecoration(
+                        hintText: 'Judul aktivitas (mis. Lari sore di GBK)',
+                        hintStyle: const TextStyle(fontSize: 13, color: AppColors.hint),
+                        filled: true,
+                        fillColor: AppColors.background,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: captionCtrl,
+                      maxLines: 2,
+                      decoration: InputDecoration(
+                        hintText: 'Ceritakan pengalaman olahragamu...',
+                        hintStyle: const TextStyle(fontSize: 13, color: AppColors.hint),
+                        filled: true,
+                        fillColor: AppColors.background,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    InkWell(
+                      onTap: pickImage,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        height: selectedImage != null ? 160 : 54,
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: selectedImage != null
+                            ? ClipRRect(
+                          borderRadius: BorderRadius.circular(11),
+                          child: Image.memory(
+                            selectedImage!,
+                            fit: BoxFit.cover,
+                            width: double.infinity,
+                          ),
+                        )
+                            : const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.add_photo_alternate_outlined,
+                                color: AppColors.primary, size: 20),
+                            SizedBox(width: 8),
+                            Text(
+                              'Pilih Foto dari Galeri',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          _store.addPhotoPost(
+                            title: titleCtrl.text,
+                            caption: captionCtrl.text,
+                            imageBytes: selectedImage,
+                          );
+                          Navigator.pop(ctx);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text(
+                          'Posting ke Komunitas',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +213,34 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   ),
                   Row(
                     children: [
+                      InkWell(
+                        onTap: _openCreatePostSheet,
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(Icons.add_a_photo_outlined,
+                                  color: Colors.white, size: 15),
+                              SizedBox(width: 5),
+                              Text(
+                                'Post',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
                       Stack(
                         children: [
                           IconButton(
@@ -96,7 +289,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 style: TextStyle(fontSize: 12, color: AppColors.textGrey),
               ),
               const SizedBox(height: 14),
-              // Filter pills: Mengikuti & Jelajahi
               Row(
                 children: [
                   _FilterPill(
@@ -113,7 +305,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 ],
               ),
               const SizedBox(height: 12),
-              // Pintasan fitur komunitas & eksplorasi
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -349,31 +540,50 @@ class _PostCard extends StatelessWidget {
               color: AppColors.textDark,
             ),
           ),
-          const SizedBox(height: 10),
-          Container(
-            height: 125,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: const Color(0xFFE9ECE8),
-              borderRadius: BorderRadius.circular(12),
+          if (post.caption != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              post.caption!,
+              style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
             ),
-            child: ClipRRect(
+          ],
+          const SizedBox(height: 10),
+          // Tampilkan foto jika user mengunggah gambar, atau peta rute jika tidak
+          if (post.imageBytes != null)
+            ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: CustomPaint(
-                painter: _FeedRoutePainter(),
-                child: const Align(
-                  alignment: Alignment.bottomRight,
-                  child: Padding(
-                    padding: EdgeInsets.all(8),
-                    child: Text(
-                      '© OpenStreetMap',
-                      style: TextStyle(fontSize: 9, color: AppColors.textGrey),
+              child: Image.memory(
+                post.imageBytes!,
+                height: 180,
+                width: double.infinity,
+                fit: BoxFit.cover,
+              ),
+            )
+          else
+            Container(
+              height: 125,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: const Color(0xFFE9ECE8),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: CustomPaint(
+                  painter: _FeedRoutePainter(),
+                  child: const Align(
+                    alignment: Alignment.bottomRight,
+                    child: Padding(
+                      padding: EdgeInsets.all(8),
+                      child: Text(
+                        '© OpenStreetMap',
+                        style: TextStyle(fontSize: 9, color: AppColors.textGrey),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
           const SizedBox(height: 12),
           Row(
             children: [

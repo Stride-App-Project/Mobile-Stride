@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
-import '../features/community/presentation/community_screen.dart';
+import '../features/activity/presentation/activity_list_screen.dart';
 import '../features/home/presentation/home_screen.dart';
-import '../features/profile/presentation/profile_screen.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -27,11 +26,11 @@ class _MainShellState extends State<MainShell> {
       backgroundColor: AppColors.background,
       body: IndexedStack(
         index: _index,
-        children: const [
-          HomeScreen(),
-          _Placeholder('Aktivitas'),
-          CommunityScreen(),
-          ProfileScreen(),
+        children: [
+          HomeScreen(onSeeAll: () => setState(() => _index = 1)),
+          const ActivityListScreen(),
+          const _Placeholder('Komunitas'),
+          const _Placeholder('Profil'),
         ],
       ),
       bottomNavigationBar: Container(
@@ -92,7 +91,7 @@ class _NavButton extends StatelessWidget {
             height: 28,
             decoration: BoxDecoration(
               color: selected
-                  ? AppColors.primary.withValues(alpha: 0.12)
+                  ? AppColors.primary.withOpacity(0.12)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(14),
             ),

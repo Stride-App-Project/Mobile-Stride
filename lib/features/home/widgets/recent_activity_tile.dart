@@ -4,10 +4,18 @@ import '../../../core/widgets/route_map_preview.dart';
 import '../../activity/domain/activity.dart';
 
 class RecentActivityTile extends StatelessWidget {
-  const RecentActivityTile({super.key, required this.activity, this.onTap});
+  const RecentActivityTile({
+    super.key,
+    required this.activity,
+    this.onTap,
+    this.dateText,
+  });
 
   final Activity activity;
   final VoidCallback? onTap;
+
+  /// Teks tanggal khusus. Kalau kosong, pakai tanggal relatif (Hari ini, Kemarin).
+  final String? dateText;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +33,7 @@ class RecentActivityTile extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            RouteMapPreview(variant: a.mapVariant),
+            RouteMapPreview(variant: a.mapVariant, route: a.route),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -45,7 +53,7 @@ class RecentActivityTile extends StatelessWidget {
                       ),
                       const Spacer(),
                       Text(
-                        a.dateLabel,
+                        dateText ?? a.dateLabel,
                         style: const TextStyle(
                           fontSize: 10,
                           color: AppColors.textGrey,

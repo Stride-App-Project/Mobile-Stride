@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/services/location_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../activity/domain/activity.dart';
@@ -17,10 +18,56 @@ class _SelectActivityScreenState extends State<SelectActivityScreen> {
   static const _softOrange = Color(0xFFFFEFE6);
   static const _gpsGreen = Color(0xFF3BA776);
 
-  void _start() {
+  Future<void> _start() async {
+    final status = await LocationService.ensurePermission();
+    if (!mounted) return;
+    if (status != LocationStatus.granted) {
+      await _showPermissionDialog(status);
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => TrackingScreen(type: _selected)),
     );
+  }
+
+  Future<void> _showPermissionDialog(LocationStatus status) async {
+    final serviceOff = status == LocationStatus.serviceDisabled;
+    final forever = status == LocationStatus.deniedForever;
+    final needSettings = serviceOff || forever;
+
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(serviceOff ? 'GPS belum aktif' : 'Izin lokasi diperlukan'),
+        content: Text(
+          serviceOff
+              ? 'Nyalakan lokasi perangkat agar Stride bisa merekam jejakmu.'
+              : forever
+              ? 'Izin lokasi ditolak permanen. Aktifkan lewat pengaturan aplikasi.'
+              : 'Stride butuh izin lokasi untuk merekam rute dan jarakmu.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              needSettings ? 'Buka pengaturan' : 'Coba lagi',
+              style: const TextStyle(color: AppColors.primary),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (go != true) return;
+    if (needSettings) {
+      await LocationService.openSettings(status);
+    } else if (mounted) {
+      _start();
+    }
   }
 
   @override
@@ -148,7 +195,7 @@ class _OptionCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: selected
                     ? Colors.white
-                    : AppColors.primary.withValues(alpha: 0.1),
+                    : AppColors.primary.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(type.icon, color: AppColors.primary, size: 24),

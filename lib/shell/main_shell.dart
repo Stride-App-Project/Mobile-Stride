@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
+import '../features/community/presentation/community_screen.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 
@@ -29,7 +30,7 @@ class _MainShellState extends State<MainShell> {
         children: const [
           HomeScreen(),
           _Placeholder('Aktivitas'),
-          _Placeholder('Komunitas'),
+          CommunityScreen(),
           ProfileScreen(),
         ],
       ),

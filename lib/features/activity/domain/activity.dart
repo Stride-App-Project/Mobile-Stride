@@ -35,27 +35,40 @@ extension ActivityTypeX on ActivityType {
 }
 
 class Activity {
-  const Activity({
-    required this.id,
+  Activity({
+    String? id,
     required this.type,
     required this.title,
-    required this.startedAt,
-    required this.distanceKm,
-    required this.durationSec,
+    DateTime? startedAt,
+    String? dateLabel,
+    this.distanceKm = 0.0,
+    this.durationSec = 0,
+    String? distance,
+    String? duration,
+    String? pace,
     this.location = 'Senayan, Jakarta',
     this.calories = 0,
     this.elevation = 0,
     this.bestPaceSec = 0,
     this.mapVariant = 0,
     this.route = const [],
-  });
+  })  : id = id ?? DateTime.now().millisecondsSinceEpoch.toString(),
+        startedAt = startedAt ?? DateTime.now(),
+        _customDateLabel = dateLabel,
+        _customDistance = distance,
+        _customDuration = duration,
+        _customPace = pace;
 
   final String id;
   final ActivityType type;
   final String title;
   final DateTime startedAt;
+  final String? _customDateLabel;
   final double distanceKm;
   final int durationSec;
+  final String? _customDistance;
+  final String? _customDuration;
+  final String? _customPace;
   final String location;
   final int calories;
   final int elevation; // meter
@@ -69,19 +82,27 @@ class Activity {
   bool get isBike => type == ActivityType.sepeda;
 
   // Teks siap tampil (dipakai kartu aktivitas)
-  String get distance => Formatters.distanceShort(distanceKm);
-  String get duration => Formatters.durationShort(durationSec);
+  String get distance =>
+      _customDistance ?? Formatters.distanceShort(distanceKm);
+  String get duration =>
+      _customDuration ?? Formatters.durationShort(durationSec);
   String get pace =>
-      isBike ? Formatters.speed(secPerKm) : Formatters.pace(secPerKm);
-  String get dateLabel => Formatters.relativeDate(startedAt);
+      _customPace ??
+          (isBike ? Formatters.speed(secPerKm) : Formatters.pace(secPerKm));
+  String get dateLabel =>
+      _customDateLabel ?? Formatters.relativeDate(startedAt);
 
   Activity copyWith({String? title, ActivityType? type}) => Activity(
     id: id,
     type: type ?? this.type,
     title: title ?? this.title,
     startedAt: startedAt,
+    dateLabel: _customDateLabel,
     distanceKm: distanceKm,
     durationSec: durationSec,
+    distance: _customDistance,
+    duration: _customDuration,
+    pace: _customPace,
     location: location,
     calories: calories,
     elevation: elevation,

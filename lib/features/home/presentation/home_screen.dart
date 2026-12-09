@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/stride_logo.dart';
 import '../../activity/data/activity_repository.dart';
 import '../../activity/presentation/activity_detail_screen.dart';
-import '../../auth/data/auth_repository.dart';
+import '../../goals/data/goal_repository.dart';
+import '../../profile/data/profile_repository.dart';
+import '../../stats/domain/activity_stats.dart';
 import '../../tracking/presentation/select_activity_screen.dart';
 import '../widgets/recent_activity_tile.dart';
 import '../widgets/weekly_summary_card.dart';
@@ -14,6 +17,11 @@ class HomeScreen extends StatelessWidget {
 
   /// Dipanggil saat "Lihat semua" ditekan (pindah ke tab Aktivitas)
   final VoidCallback? onSeeAll;
+
+  static final _weeklySummaryListenable = Listenable.merge([
+    ActivityRepository.instance,
+    GoalRepository.instance,
+  ]);
 
   @override
   Widget build(BuildContext context) {
@@ -37,13 +45,16 @@ class HomeScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  'Halo, ${AuthRepository.instance.currentUser?.name ?? 'Rina'}',
-                  style: const TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textDark,
-                    letterSpacing: -0.5,
+                ListenableBuilder(
+                  listenable: ProfileRepository.instance,
+                  builder: (context, _) => Text(
+                    'Halo, ${ProfileRepository.instance.name.split(' ').first}',
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textDark,
+                      letterSpacing: -0.5,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -52,13 +63,34 @@ class HomeScreen extends StatelessWidget {
                   style: TextStyle(fontSize: 12, color: AppColors.textGrey),
                 ),
                 const SizedBox(height: 16),
-                const WeeklySummaryCard(
-                  dateRange: '19–25 Okt 2026',
-                  totalDistance: '24,8',
-                  duration: '2j 42m',
-                  activityCount: '3',
-                  targetPercent: 0.83,
-                  targetKm: '30',
+                ListenableBuilder(
+                  listenable: _weeklySummaryListenable,
+                  builder: (context, _) {
+                    final start = ActivityStats.weekStart(DateTime.now());
+                    final end = DateTime(start.year, start.month, start.day + 7);
+                    final t = ActivityStats.totals(
+                      ActivityStats.between(
+                        ActivityRepository.instance.all,
+                        start,
+                        end,
+                      ),
+                    );
+                    final target = GoalRepository.instance.weeklyTargetKm;
+                    return WeeklySummaryCard(
+                      dateRange: Formatters.dateRange(
+                        start,
+                        DateTime(start.year, start.month, start.day + 6),
+                      ),
+                      totalDistance:
+                      t.distanceKm.toStringAsFixed(1).replaceAll('.', ','),
+                      duration: Formatters.durationShort(t.durationSec),
+                      activityCount: '${t.count}',
+                      targetPercent: target > 0
+                          ? (t.distanceKm / target).clamp(0.0, 1.0).toDouble()
+                          : 0.0,
+                      targetKm: Formatters.compactKm(target),
+                    );
+                  },
                 ),
                 const SizedBox(height: 24),
                 Row(

@@ -66,9 +66,11 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                 ),
               ),
               const SizedBox(height: 2),
-              const Text(
-                'Setiap jejak punya cerita.',
-                style: TextStyle(fontSize: 12, color: AppColors.textGrey),
+              Text(
+                _a.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
               ),
               const SizedBox(height: 8),
               _SheetRow(
@@ -79,6 +81,7 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                   _rename();
                 },
               ),
+              const Divider(height: 1, color: AppColors.border),
               _SheetRow(
                 icon: Icons.directions_run,
                 label: 'Ubah jenis',
@@ -87,14 +90,23 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                   _changeType();
                 },
               ),
+              const Divider(height: 1, color: AppColors.border),
               _SheetRow(
                 icon: Icons.delete_outline,
                 label: 'Hapus aktivitas',
                 color: _red,
+                showChevron: false,
                 onTap: () {
                   Navigator.pop(ctx);
                   _delete();
                 },
+              ),
+              const SizedBox(height: 12),
+              _DialogButton(
+                label: 'Batal',
+                background: AppColors.background,
+                foreground: AppColors.textDark,
+                onTap: () => Navigator.pop(ctx),
               ),
             ],
           ),
@@ -186,12 +198,13 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
           padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: _red.withOpacity(0.1),
+                  color: _red.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(Icons.delete_outline, color: _red, size: 22),
@@ -208,7 +221,6 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
               const SizedBox(height: 8),
               Text(
                 '"${_a.title}" akan dihapus dari riwayatmu. Tindakan ini tidak dapat dibatalkan.',
-                textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 12,
                   height: 1.5,
@@ -224,7 +236,6 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(_a.type.icon, size: 13, color: AppColors.textGrey),
                     const SizedBox(width: 6),
@@ -420,9 +431,8 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    isBike
-                        ? 'Kecepatan dalam km/jam · Diukur dengan GPS'
-                        : 'Pace dalam menit/km · Diukur dengan GPS',
+                    '${isBike ? 'Kecepatan dalam km/jam' : 'Pace dalam menit/km'}'
+                        ' · ${a.isManual ? 'Dicatat manual' : 'Diukur dengan GPS'}',
                     style: const TextStyle(
                         fontSize: 10, color: AppColors.textGrey),
                   ),
@@ -499,12 +509,14 @@ class _SheetRow extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.color = AppColors.textDark,
+    this.showChevron = true,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final Color color;
+  final bool showChevron;
 
   @override
   Widget build(BuildContext context) {
@@ -526,8 +538,9 @@ class _SheetRow extends StatelessWidget {
                 ),
               ),
             ),
-            const Icon(Icons.chevron_right,
-                size: 18, color: AppColors.textGrey),
+            if (showChevron)
+              const Icon(Icons.chevron_right,
+                  size: 18, color: AppColors.textGrey),
           ],
         ),
       ),

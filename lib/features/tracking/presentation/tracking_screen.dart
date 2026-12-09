@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart' show MapController;
-import 'package:geolocator/geolocator.dart' hide ActivityType;
 import 'package:latlong2/latlong.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -27,7 +26,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
   static const _sheetBase = 230.0;
 
   Timer? _timer;
-  StreamSubscription<Position>? _gpsSub;
+  StreamSubscription<GpsFix>? _gpsSub;
 
   bool _paused = false;
   int _seconds = 0;
@@ -40,7 +39,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
   LatLng? _current;
 
   // Data GPS
-  Position? _last; // posisi valid terakhir (dasar hitung jarak)
+  GpsFix? _last; // posisi valid terakhir (dasar hitung jarak)
   DateTime? _lastAt;
   double? _accuracy; // meter, null = belum dapat sinyal
 
@@ -100,7 +99,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
 
     // 2. Ambil titik koordinat saat ini segera & pusatkan peta
     try {
-      final initialPos = await LocationService.getCurrentPosition();
+      final initialPos = await LocationService.currentPosition();
       if (initialPos != null && mounted) {
         _onPosition(initialPos);
         _mapController.move(
@@ -146,8 +145,12 @@ class _TrackingScreenState extends State<TrackingScreen> {
     );
   }
 
-  void _onPosition(Position p) {
+  void _onPosition(GpsFix p) {
     if (!mounted) return;
+
+    // JIKA DIJEDA: Hentikan semua pembaruan posisi & pergerakan peta
+    if (_paused) return;
+
     final point = LatLng(p.latitude, p.longitude);
     setState(() {
       _accuracy = p.accuracy;
@@ -159,8 +162,8 @@ class _TrackingScreenState extends State<TrackingScreen> {
       _mapController.move(point, 17);
     }
 
-    // Saat dijeda atau sinyal buruk, jangan hitung jarak
-    if (_paused || p.accuracy > 30) return;
+    // Saat sinyal buruk, jangan hitung jarak
+    if (p.accuracy > 30) return;
 
     final now = DateTime.now();
     final last = _last;
@@ -171,7 +174,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
       return;
     }
 
-    final meters = Geolocator.distanceBetween(
+    final meters = LocationService.distanceMeters(
       last.latitude,
       last.longitude,
       p.latitude,
@@ -193,7 +196,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
   Future<void> _recenter() async {
     var c = _current;
     if (c == null) {
-      final p = await LocationService.getCurrentPosition();
+      final p = await LocationService.currentPosition();
       if (p != null) {
         c = LatLng(p.latitude, p.longitude);
         if (mounted) {
@@ -223,6 +226,9 @@ class _TrackingScreenState extends State<TrackingScreen> {
   }
 
   ({String label, Color color}) get _gpsStatus {
+    if (LocationService.isSimulated) {
+      return (label: 'GPS simulasi', color: _amber);
+    }
     final a = _accuracy;
     if (a == null) return (label: 'Mencari GPS…', color: AppColors.hint);
     if (a <= 15) return (label: 'GPS akurat', color: _green);

@@ -48,6 +48,7 @@ class Activity {
     this.bestPaceSec = 0,
     this.mapVariant = 0,
     this.route = const [],
+    this.isManual = false,
   });
 
   final String id;
@@ -62,6 +63,7 @@ class Activity {
   final int bestPaceSec; // detik per km
   final int mapVariant;
   final List<LatLng> route; // titik rute dari GPS
+  final bool isManual; // dicatat manual, tanpa GPS
 
   int get secPerKm =>
       distanceKm > 0 ? (durationSec / distanceKm).round() : 0;
@@ -88,5 +90,6 @@ class Activity {
     bestPaceSec: bestPaceSec,
     mapVariant: mapVariant,
     route: route,
+    isManual: isManual,
   );
 }

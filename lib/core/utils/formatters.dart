@@ -88,4 +88,28 @@ class Formatters {
     if (d.hour < 18) return 'sore';
     return 'malam';
   }
+
+
+  static const weekdayShort = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+  /// "19–25 Okt 2026" atau "26 Okt–1 Nov 2026"
+  static String dateRange(DateTime start, DateTime end) {
+    if (start.month == end.month && start.year == end.year) {
+      return '${start.day}–${end.day} ${_monthsShort[end.month - 1]} ${end.year}';
+    }
+    return '${start.day} ${_monthsShort[start.month - 1]}–'
+        '${end.day} ${_monthsShort[end.month - 1]} ${end.year}';
+  }
+
+  /// "30 Oktober 2026"
+  static String longDate(DateTime d) =>
+      '${d.day} ${_monthsFull[d.month - 1]} ${d.year}';
+
+  /// 12.0 -> "12", 5.2 -> "5,2"
+  static String compact(double v) => v == v.roundToDouble()
+      ? v.toInt().toString()
+      : v.toStringAsFixed(1).replaceAll('.', ',');
+
+  /// Dibulatkan 1 desimal lalu dipadatkan: 7.9999 -> "8", 12.04 -> "12"
+  static String compactKm(double v) => compact(double.parse(v.toStringAsFixed(1)));
 }

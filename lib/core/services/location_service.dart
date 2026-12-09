@@ -2,8 +2,12 @@ import 'package:geolocator/geolocator.dart';
 
 enum LocationStatus { granted, serviceDisabled, denied, deniedForever }
 
+typedef GpsFix = Position;
+
 class LocationService {
   LocationService._();
+
+  static const isSimulated = false;
 
   /// Cek GPS aktif + izin lokasi. Meminta izin kalau belum pernah ditanya.
   static Future<LocationStatus> ensurePermission() async {
@@ -21,8 +25,8 @@ class LocationService {
     return LocationStatus.granted;
   }
 
-  /// Dapatkan titik koordinat posisi GPS saat ini secara akurat.
-  static Future<Position?> getCurrentPosition() async {
+  /// Dapatkan titik koordinat posisi GPS asli perangkat saat ini
+  static Future<GpsFix?> currentPosition() async {
     final status = await ensurePermission();
     if (status != LocationStatus.granted) return null;
     return await Geolocator.getCurrentPosition(
@@ -33,8 +37,8 @@ class LocationService {
     );
   }
 
-  /// Aliran koordinat posisi real-time. Update dikirim tiap bergerak >= 1 meter.
-  static Stream<Position> positionStream() {
+  /// Aliran koordinat posisi GPS asli real-time perangkat (update tiap bergerak >= 1 meter)
+  static Stream<GpsFix> positionStream() {
     return Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.bestForNavigation,
@@ -43,9 +47,21 @@ class LocationService {
     );
   }
 
-  static Future<void> openSettings(LocationStatus status) {
-    return status == LocationStatus.serviceDisabled
-        ? Geolocator.openLocationSettings()
-        : Geolocator.openAppSettings();
+  static Future<void> openSettings(LocationStatus status) async {
+    if (status == LocationStatus.serviceDisabled) {
+      await Geolocator.openLocationSettings();
+    } else {
+      await Geolocator.openAppSettings();
+    }
+  }
+
+  /// Hitung jarak dua titik koordinat (dalam meter)
+  static double distanceMeters(
+    double lat1,
+    double lng1,
+    double lat2,
+    double lng2,
+  ) {
+    return Geolocator.distanceBetween(lat1, lng1, lat2, lng2);
   }
 }

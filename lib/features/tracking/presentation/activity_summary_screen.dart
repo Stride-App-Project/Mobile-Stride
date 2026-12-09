@@ -5,6 +5,8 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../activity/data/activity_repository.dart';
 import '../../activity/domain/activity.dart';
+import '../../activity/domain/calorie_estimator.dart';
+import '../../profile/data/profile_repository.dart';
 import 'tracking_map.dart';
 
 class ActivitySummaryScreen extends StatefulWidget {
@@ -64,11 +66,6 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
   void _save() {
     final repo = ActivityRepository.instance;
     final km = widget.distanceKm;
-    final kcalPerKm = switch (widget.type) {
-      ActivityType.lari => 60,
-      ActivityType.jalan => 45,
-      ActivityType.sepeda => 30,
-    };
     final name = _nameC.text.trim().isEmpty ? _defaultName : _nameC.text.trim();
 
     // Kalori, elevasi, dan pace terbaik di sini masih ESTIMASI.
@@ -81,7 +78,11 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
         startedAt: widget.startedAt,
         distanceKm: km,
         durationSec: widget.durationSec,
-        calories: (km * kcalPerKm).round(),
+        calories: CalorieEstimator.estimate(
+          type: widget.type,
+          durationSec: widget.durationSec,
+          weightKg: ProfileRepository.instance.weightKg,
+        ),
         elevation: (km * 4.6).round(),
         bestPaceSec: (_secPerKm * 0.92).round(),
         mapVariant: repo.all.length % 3,

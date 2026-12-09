@@ -2,6 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import '../domain/activity.dart';
 
+/// Tanggal contoh dihitung dari hari ini supaya statistik minggu ini terisi
+DateTime _daysAgo(int days, int hour, int minute) {
+  final n = DateTime.now();
+  return DateTime(n.year, n.month, n.day - days, hour, minute);
+}
+
 // Rute contoh untuk 3 aktivitas bawaan
 const _senayanLoop = <LatLng>[
   LatLng(-6.2150, 106.7995), LatLng(-6.2146, 106.8030),
@@ -32,7 +38,7 @@ class ActivityRepository extends ChangeNotifier {
       id: 'a1',
       type: ActivityType.lari,
       title: 'Lari pagi di Senayan',
-      startedAt: DateTime(2026, 10, 25, 6, 12),
+      startedAt: _daysAgo(0, 6, 12),
       distanceKm: 5.2,
       durationSec: 1920,
       location: 'Senayan, Jakarta',
@@ -46,7 +52,7 @@ class ActivityRepository extends ChangeNotifier {
       id: 'a2',
       type: ActivityType.sepeda,
       title: 'Gowes keliling kota',
-      startedAt: DateTime(2026, 10, 24, 7, 5),
+      startedAt: _daysAgo(1, 7, 5),
       distanceKm: 16.0,
       durationSec: 3900,
       location: 'Menteng, Jakarta',
@@ -60,7 +66,7 @@ class ActivityRepository extends ChangeNotifier {
       id: 'a3',
       type: ActivityType.jalan,
       title: 'Jalan sore di taman',
-      startedAt: DateTime(2026, 10, 23, 16, 30),
+      startedAt: _daysAgo(3, 16, 30),
       distanceKm: 3.6,
       durationSec: 3900,
       location: 'Taman Suropati, Jakarta',

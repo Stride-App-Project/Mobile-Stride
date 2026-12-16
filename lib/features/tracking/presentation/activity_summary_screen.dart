@@ -49,6 +49,8 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
     return '${p.latitude.toStringAsFixed(4)}, ${p.longitude.toStringAsFixed(4)}';
   }
 
+  bool _isSaving = false;
+
   @override
   void initState() {
     super.initState();
@@ -61,7 +63,10 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+
     final repo = ActivityRepository.instance;
     final km = widget.distanceKm;
     final kcalPerKm = switch (widget.type) {
@@ -71,9 +76,7 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
     };
     final name = _nameC.text.trim().isEmpty ? _defaultName : _nameC.text.trim();
 
-    // Kalori, elevasi, dan pace terbaik di sini masih ESTIMASI.
-    // Nanti dihitung dari data GPS dan sensor.
-    repo.add(
+    await repo.add(
       Activity(
         id: repo.newId(),
         type: widget.type,
@@ -90,6 +93,7 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
       ),
     );
 
+    if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).popUntil((r) => r.isFirst);
     messenger.showSnackBar(

@@ -60,7 +60,10 @@ class _ManualActivityScreenState extends State<ManualActivityScreen> {
     }
   }
 
-  void _save() {
+  bool _isSaving = false;
+
+  Future<void> _save() async {
+    if (_isSaving) return;
     final distVal =
         double.tryParse(_distanceCtrl.text.replaceAll(',', '.').trim()) ?? 0;
     if (distVal <= 0) {
@@ -73,7 +76,8 @@ class _ManualActivityScreenState extends State<ManualActivityScreen> {
     final h = int.tryParse(_hourCtrl.text) ?? 0;
     final m = int.tryParse(_minCtrl.text) ?? 0;
     final s = int.tryParse(_secCtrl.text) ?? 0;
-    final totalMinutes = (h * 60) + m + (s / 60);
+    final totalSec = (h * 3600) + (m * 60) + s;
+    final totalMinutes = totalSec / 60.0;
 
     final durationText = h > 0
         ? '${h}j ${m.toString().padLeft(2, '0')}m'
@@ -92,16 +96,22 @@ class _ManualActivityScreenState extends State<ManualActivityScreen> {
       }
     }
 
+    setState(() => _isSaving = true);
+
     final newActivity = Activity(
       type: _selectedType,
       title: '${_selectedType.shortLabel} manual',
       dateLabel: '${_dateCtrl.text} · ${_timeCtrl.text}',
+      distanceKm: distVal,
+      durationSec: totalSec,
       distance: '${distVal.toStringAsFixed(1).replaceAll('.', ',')} km',
       duration: durationText,
       pace: paceText,
+      isManual: true,
     );
 
-    ProfileStore.instance.addActivity(newActivity);
+    await ProfileStore.instance.addActivity(newActivity);
+    if (!mounted) return;
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Aktivitas manual berhasil ditambahkan.')),

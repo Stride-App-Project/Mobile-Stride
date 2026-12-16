@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
+import '../features/activity/data/activity_repository.dart';
 import '../features/activity/presentation/activity_list_screen.dart';
+import '../features/community/data/community_store.dart';
 import '../features/community/presentation/community_screen.dart';
 import '../features/home/presentation/home_screen.dart';
+import '../features/profile/data/profile_store.dart';
 import '../features/profile/presentation/profile_screen.dart';
 
 class MainShell extends StatefulWidget {
@@ -21,6 +24,19 @@ class _MainShellState extends State<MainShell> {
     _NavItem('Komunitas', Icons.people_outline),
     _NavItem('Profil', Icons.person_outline),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshData();
+  }
+
+  void _refreshData() {
+    ProfileStore.instance.refreshProfile();
+    ActivityRepository.instance.fetchActivities();
+    CommunityStore.instance.fetchFeed();
+    CommunityStore.instance.fetchNotifications();
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -1,18 +1,28 @@
 import 'package:flutter/foundation.dart';
-import '../../activity/data/dummy_activities.dart';
+import '../../../core/services/api_service.dart';
+import '../../activity/data/activity_repository.dart';
 import '../../activity/domain/activity.dart';
 import '../../auth/data/auth_repository.dart';
 
-/// Menyimpan state profil, target mingguan, dan daftar aktivitas agar saling sinkron.
+/// Menyimpan state profil, target mingguan, dan data ringkasan aktivitas dari backend.
 class ProfileStore extends ChangeNotifier {
-  ProfileStore._();
+  ProfileStore._() {
+    ActivityRepository.instance.addListener(_syncFromActivities);
+  }
   static final ProfileStore instance = ProfileStore._();
 
   String? _customName;
   double weightKg = 60;
   double heightCm = 165;
   double weeklyTargetKm = 20;
-  final List<Activity> activities = List<Activity>.of(dummyActivities);
+  double _backendTotalDistanceKm = 0;
+  int _backendTotalActivities = 0;
+  double _backendWeeklyDistanceKm = 0;
+  bool isLoading = false;
+
+  void _syncFromActivities() {
+    notifyListeners();
+  }
 
   String get displayName {
     if (_customName != null && _customName!.trim().isNotEmpty) {
@@ -27,10 +37,10 @@ class ProfileStore extends ChangeNotifier {
   String get joinedLabel => 'Bergabung sejak Oktober 2026';
 
   double get totalDistanceKm {
+    if (_backendTotalDistanceKm > 0) return _backendTotalDistanceKm;
     double sum = 0;
     for (final item in activities) {
-      final cleaned = item.distance.replaceAll(RegExp(r'[^0-9,.]'), '').replaceAll(',', '.');
-      sum += double.tryParse(cleaned) ?? 0;
+      sum += item.distanceKm;
     }
     return sum;
   }
@@ -38,53 +48,122 @@ class ProfileStore extends ChangeNotifier {
   String get formattedTotalDistance =>
       '${totalDistanceKm.toStringAsFixed(1).replaceAll('.', ',')} km';
 
-  int get totalActivities => activities.length;
+  int get totalActivities {
+    if (_backendTotalActivities > 0) return _backendTotalActivities;
+    return activities.length;
+  }
 
-  /// Jarak minggu ini (simulasi 12 km default sesuai desain jika belum ada input baru)
+  List<Activity> get activities => ActivityRepository.instance.all;
+
   double get weeklyDistanceKm {
+    if (_backendWeeklyDistanceKm > 0) return _backendWeeklyDistanceKm;
     double sum = 0;
     for (final item in activities) {
-      if (item.dateLabel.contains('Hari ini') ||
-          item.dateLabel.contains('Kemarin') ||
-          item.dateLabel.contains('23 Okt')) {
-        final cleaned = item.distance.replaceAll(RegExp(r'[^0-9,.]'), '').replaceAll(',', '.');
-        sum += double.tryParse(cleaned) ?? 0;
+      final now = DateTime.now();
+      final diff = now.difference(item.startedAt).inDays;
+      if (diff <= 7) {
+        sum += item.distanceKm;
       }
     }
     return sum > 0 ? sum : 12.0;
   }
 
-  void updateProfile({
-    required String name,
-    required double weight,
-    required double height,
-  }) {
-    _customName = name;
-    weightKg = weight;
-    heightCm = height;
+  Future<void> refreshProfile() async {
+    if (ApiService.instance.authToken == null) return;
+    isLoading = true;
     notifyListeners();
-  }
 
-  void updateWeeklyTarget(double targetKm) {
-    weeklyTargetKm = targetKm;
-    notifyListeners();
-  }
+    try {
+      final me = await ApiService.instance.getMe();
+      if (me.containsKey('name')) _customName = me['name']?.toString();
+      if (me.containsKey('weight_kg') && me['weight_kg'] != null) {
+        weightKg = (me['weight_kg'] as num).toDouble();
+      }
+      if (me.containsKey('weekly_target_km') && me['weekly_target_km'] != null) {
+        weeklyTargetKm = (me['weekly_target_km'] as num).toDouble();
+      }
 
-  void addActivity(Activity activity) {
-    activities.insert(0, activity);
-    notifyListeners();
-  }
+      final totals = me['totals'] as Map<String, dynamic>? ?? {};
+      if (totals.containsKey('distance_m')) {
+        _backendTotalDistanceKm =
+            ((totals['distance_m'] as num).toDouble()) / 1000.0;
+      }
+      if (totals.containsKey('activities')) {
+        _backendTotalActivities = (totals['activities'] as num).toInt();
+      }
 
-  void updateActivity(int index, Activity updated) {
-    if (index >= 0 && index < activities.length) {
-      activities[index] = updated;
+      // Ambil ringkasan mingguan dari /stats/summary
+      try {
+        final stats = await ApiService.instance.getStatsSummary(period: 'week');
+        final targetInfo = stats['target'] as Map<String, dynamic>? ?? {};
+        if (targetInfo.containsKey('done_km')) {
+          _backendWeeklyDistanceKm =
+              (targetInfo['done_km'] as num).toDouble();
+        }
+        if (targetInfo.containsKey('target_km') &&
+            targetInfo['target_km'] != null) {
+          weeklyTargetKm = (targetInfo['target_km'] as num).toDouble();
+        }
+      } catch (_) {}
+    } catch (e) {
+      debugPrint('Failed to refresh profile from backend: $e');
+    } finally {
+      isLoading = false;
       notifyListeners();
     }
   }
 
-  void removeActivity(int index) {
-    if (index >= 0 && index < activities.length) {
-      activities.removeAt(index);
+  Future<void> updateProfile({
+    required String name,
+    required double weight,
+    required double height,
+  }) async {
+    _customName = name;
+    weightKg = weight;
+    heightCm = height;
+    notifyListeners();
+
+    if (ApiService.instance.authToken != null) {
+      try {
+        await ApiService.instance.updateMe(
+          name: name,
+          weightKg: weight,
+        );
+      } catch (e) {
+        debugPrint('Failed to update me on backend: $e');
+      }
+    }
+  }
+
+  Future<void> updateWeeklyTarget(double targetKm) async {
+    weeklyTargetKm = targetKm;
+    notifyListeners();
+
+    if (ApiService.instance.authToken != null) {
+      try {
+        await ApiService.instance.updateMe(
+          weeklyTargetKm: targetKm,
+        );
+      } catch (e) {
+        debugPrint('Failed to update weekly target on backend: $e');
+      }
+    }
+  }
+
+  Future<void> addActivity(Activity activity) async {
+    await ActivityRepository.instance.add(activity);
+    notifyListeners();
+  }
+
+  Future<void> updateActivity(int index, Activity updated) async {
+    await ActivityRepository.instance.update(updated);
+    notifyListeners();
+  }
+
+  Future<void> removeActivity(int index) async {
+    final list = activities;
+    if (index >= 0 && index < list.length) {
+      await ActivityRepository.instance.remove(list[index].id);
       notifyListeners();
     }
   }

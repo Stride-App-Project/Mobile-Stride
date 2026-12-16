@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
+import '../../../core/services/api_client.dart';
+import '../../../core/utils/formatters.dart';
 import '../../activity/domain/activity.dart';
 import '../../profile/data/profile_store.dart';
 
@@ -13,6 +15,7 @@ class CommunityUser {
     required this.followers,
     required this.following,
     required this.activitiesCount,
+    this.photoUrl = '',
     this.isFollowing = false,
     this.isSelf = false,
   });
@@ -22,20 +25,41 @@ class CommunityUser {
   final String username;
   final String city;
   final String bio;
+  final String photoUrl;
   int followers;
   final int following;
   final int activitiesCount;
   bool isFollowing;
   final bool isSelf;
+
+  factory CommunityUser.fromApi(Map<String, dynamic> m) {
+    final id = m['id']?.toString() ?? '';
+    final name = m['name']?.toString() ?? 'Pengguna';
+    return CommunityUser(
+      id: id,
+      name: name,
+      username: '@${name.toLowerCase().replaceAll(' ', '')}',
+      city: '',
+      bio: '',
+      photoUrl: m['photo_url']?.toString() ?? '',
+      followers: (m['followers_count'] as num?)?.toInt() ?? 0,
+      following: (m['following_count'] as num?)?.toInt() ?? 0,
+      activitiesCount: (m['activities_count'] as num?)?.toInt() ?? 0,
+      isFollowing: m['is_following'] == true,
+      isSelf: m['is_self'] == true,
+    );
+  }
 }
 
 class ActivityComment {
   const ActivityComment({
+    this.id,
     required this.authorName,
     required this.text,
     required this.timeAgo,
   });
 
+  final String? id;
   final String authorName;
   final String text;
   final String timeAgo;
@@ -53,6 +77,7 @@ class CommunityPost {
     required this.pace,
     required this.likes,
     required this.comments,
+    this.commentCount = 0,
     this.isLiked = false,
     this.imageBytes,
     this.caption,
@@ -67,14 +92,34 @@ class CommunityPost {
   final String duration;
   final String pace;
   int likes;
+  int commentCount;
   bool isLiked;
   final List<ActivityComment> comments;
   final Uint8List? imageBytes;
   final String? caption;
 }
 
+class LeaderboardEntry {
+  const LeaderboardEntry({
+    required this.rank,
+    required this.user,
+    required this.distanceKm,
+    required this.durationSec,
+    required this.activities,
+    required this.isMe,
+  });
+
+  final int rank;
+  final CommunityUser user;
+  final double distanceKm;
+  final int durationSec;
+  final int activities;
+  final bool isMe;
+}
+
 class AppNotificationItem {
   AppNotificationItem({
+    this.id,
     required this.title,
     required this.subtitle,
     required this.timeLabel,
@@ -83,6 +128,7 @@ class AppNotificationItem {
     this.isUnread = true,
   });
 
+  final int? id;
   final String title;
   final String subtitle;
   final String timeLabel;
@@ -92,185 +138,249 @@ class AppNotificationItem {
 }
 
 class CommunityStore extends ChangeNotifier {
-  CommunityStore._() {
-    _initData();
-  }
+  CommunityStore._();
   static final CommunityStore instance = CommunityStore._();
 
-  late final List<CommunityUser> users;
-  late final List<CommunityPost> posts;
-  late final List<AppNotificationItem> notifications;
+  final _api = ApiClient.instance;
 
-  void _initData() {
-    final dimas = CommunityUser(
-      id: 'u1',
-      name: 'Dimas Pratama',
-      username: '@dimaslari',
-      city: 'Jakarta',
-      bio: 'Menikmati kota, satu kilometer setiap pagi.',
-      followers: 248,
-      following: 186,
-      activitiesCount: 42,
-      isFollowing: true,
-    );
+  List<CommunityUser> users = [];
+  List<CommunityPost> posts = [];
+  List<LeaderboardEntry> leaderboard = [];
+  LeaderboardEntry? myLeaderboardEntry;
+  List<AppNotificationItem> notifications = [];
+  int _remoteUnreadCount = 0;
 
-    final ayu = CommunityUser(
-      id: 'u2',
-      name: 'Ayu Lestari',
-      username: '@ayulestari',
-      city: 'Jakarta',
-      bio: 'Lari santai akhir pekan & kopi pagi.',
-      followers: 194,
-      following: 152,
-      activitiesCount: 35,
-      isFollowing: true,
-    );
+  int get unreadNotificationCount => _remoteUnreadCount > 0
+      ? _remoteUnreadCount
+      : notifications.where((n) => n.isUnread).length;
 
-    final bima = CommunityUser(
-      id: 'u3',
-      name: 'Bima Saputra',
-      username: '@bimagowes',
-      city: 'Tangerang',
-      bio: 'Gowes jarak jauh & eksplor rute baru.',
-      followers: 120,
-      following: 98,
-      activitiesCount: 28,
-      isFollowing: false,
-    );
+  Future<void> fetchFeed({int page = 1, int limit = 20}) async {
+    final data = await _api.get(
+      '/feed',
+      query: {'page': '$page', 'limit': '$limit'},
+    ) as List<dynamic>;
 
-    final selfUser = CommunityUser(
-      id: 'u_self',
-      name: ProfileStore.instance.displayName,
-      username: '@rinaputri',
-      city: 'Akun Anda',
-      bio: 'Langkah kecil, cerita besar.',
-      followers: 84,
-      following: 62,
-      activitiesCount: ProfileStore.instance.totalActivities,
-      isFollowing: true,
-      isSelf: true,
-    );
+    final mapped = data.map((raw) {
+      final m = raw as Map<String, dynamic>;
+      final type = ProfileStore.typeFromApi(m['type']?.toString());
+      final distKm = ((m['distance_m'] as num?)?.toDouble() ?? 0) / 1000;
+      final durSec = (m['duration_s'] as num?)?.toInt() ?? 0;
+      final paceSec = (m['avg_pace_s_per_km'] as num?)?.toInt() ?? 0;
+      final started =
+          DateTime.tryParse(m['started_at']?.toString() ?? '')?.toLocal() ??
+              DateTime.now();
+      final userMap = (m['user'] as Map<String, dynamic>?) ?? {};
+      final user = CommunityUser.fromApi({...userMap, 'is_following': true});
+      final cCount = (m['comment_count'] as num?)?.toInt() ?? 0;
 
-    users = [dimas, ayu, bima, selfUser];
+      return CommunityPost(
+        id: m['id']?.toString() ?? '',
+        user: user,
+        type: type,
+        title: m['title']?.toString() ?? 'Aktivitas',
+        metaLabel: '${type.shortLabel} · ${Formatters.relativeDate(started)}',
+        distance: Formatters.distanceShort(distKm),
+        duration: Formatters.durationShort(durSec),
+        pace: type == ActivityType.sepeda
+            ? Formatters.speed(paceSec)
+            : Formatters.pace(paceSec),
+        likes: (m['like_count'] as num?)?.toInt() ?? 0,
+        commentCount: cCount,
+        isLiked: m['liked_by_me'] == true,
+        comments: [],
+      );
+    }).toList();
 
-    posts = [
-      CommunityPost(
-        id: 'p1',
-        user: dimas,
-        type: ActivityType.lari,
-        title: 'Putaran pagi di Senayan',
-        metaLabel: 'Lari · Hari ini, 06.12 · Jakarta',
-        distance: '5,20 km',
-        duration: '32:00',
-        pace: '6:09',
-        likes: 24,
-        comments: [
-          const ActivityComment(
-            authorName: 'Ayu Lestari',
-            text: 'Pace-nya makin mantap, Dim! 🔥',
-            timeAgo: '12 menit lalu',
-          ),
-          const ActivityComment(
-            authorName: 'Rina Putri',
-            text: 'Rutenya adem banget. Besok ikut, ya!',
-            timeAgo: '8 menit lalu',
-          ),
-          const ActivityComment(
-            authorName: 'Dimas Pratama',
-            text: 'Siap! Ketemu jam 6 di pintu utama 😊',
-            timeAgo: '5 menit lalu',
-          ),
-        ],
-      ),
-      CommunityPost(
-        id: 'p2',
-        user: ayu,
-        type: ActivityType.lari,
-        title: 'Lari santai di Senayan',
-        metaLabel: 'Lari · Hari ini, 08.12 · Jakarta',
-        distance: '5,20 km',
-        duration: '36:24',
-        pace: '7:00',
-        likes: 18,
-        comments: [
-          const ActivityComment(
-            authorName: 'Dimas Pratama',
-            text: 'Mantap konsisten terus pagi-pagi!',
-            timeAgo: '20 menit lalu',
-          ),
-          const ActivityComment(
-            authorName: 'Bima Saputra',
-            text: 'Keren banget ritmenya stabil.',
-            timeAgo: '15 menit lalu',
-          ),
-        ],
-      ),
-      CommunityPost(
-        id: 'p3',
-        user: bima,
-        type: ActivityType.sepeda,
-        title: 'Gowes pagi Lingkar BSD',
-        metaLabel: 'Sepeda · Kemarin, 06.45 · Tangerang',
-        distance: '18,40 km',
-        duration: '48:10',
-        pace: '22,9',
-        likes: 31,
-        comments: [
-          const ActivityComment(
-            authorName: 'Dimas Pratama',
-            text: 'Kenceng banget speed-nya Bim!',
-            timeAgo: '1 hari lalu',
-          ),
-        ],
-      ),
-    ];
-
-    notifications = [
-      AppNotificationItem(
-        title: 'Dimas menyukai aktivitas Anda',
-        subtitle: 'Lari pagi di Senayan',
-        timeLabel: '5 menit lalu',
-        section: 'Hari ini',
-        iconType: 'like',
-        isUnread: true,
-      ),
-      AppNotificationItem(
-        title: 'Ayu mengomentari aktivitas Anda',
-        subtitle: '“Semangat terus, Rina! 🔥”',
-        timeLabel: '12 menit lalu',
-        section: 'Hari ini',
-        iconType: 'comment',
-        isUnread: true,
-      ),
-      AppNotificationItem(
-        title: 'Bima mulai mengikuti Anda',
-        subtitle: 'Lihat profil dan ikuti kembali.',
-        timeLabel: '35 menit lalu',
-        section: 'Hari ini',
-        iconType: 'follow',
-        isUnread: false,
-      ),
-      AppNotificationItem(
-        title: 'Targetmu tinggal 8 km lagi!',
-        subtitle: 'Sudah 12 dari 20 km minggu ini. Yuk, lanjutkan langkah kecilmu.',
-        timeLabel: 'Kemarin · 17.00',
-        section: 'Kemarin',
-        iconType: 'target',
-        isUnread: false,
-      ),
-      AppNotificationItem(
-        title: 'Tetap terhubung dengan jejakmu',
-        subtitle: 'Atur jenis notifikasi melalui pengaturan profil.',
-        timeLabel: 'Kemarin',
-        section: 'Kemarin',
-        iconType: 'info',
-        isUnread: false,
-      ),
-    ];
+    posts = page == 1 ? mapped : [...posts, ...mapped];
+    notifyListeners();
   }
 
-  int get unreadNotificationCount =>
-      notifications.where((n) => n.isUnread).length;
+  Future<void> toggleLike(CommunityPost post) async {
+    if (post.isLiked) {
+      final res =
+      await _api.delete('/activities/${post.id}/like') as dynamic;
+      post.isLiked = false;
+      post.likes = (res is Map && res['like_count'] is num)
+          ? (res['like_count'] as num).toInt()
+          : (post.likes - 1).clamp(0, 1 << 30);
+    } else {
+      final res =
+      await _api.post('/activities/${post.id}/like') as Map<String, dynamic>;
+      post.isLiked = res['liked'] == true;
+      post.likes = (res['like_count'] as num?)?.toInt() ?? post.likes + 1;
+    }
+    notifyListeners();
+  }
+
+  Future<void> fetchComments(CommunityPost post) async {
+    final data =
+    await _api.get('/activities/${post.id}/comments') as List<dynamic>;
+    post.comments
+      ..clear()
+      ..addAll(data.map((raw) {
+        final m = raw as Map<String, dynamic>;
+        final u = (m['user'] as Map<String, dynamic>?) ?? {};
+        final created =
+        DateTime.tryParse(m['created_at']?.toString() ?? '')?.toLocal();
+        return ActivityComment(
+          id: m['id']?.toString(),
+          authorName: u['name']?.toString() ?? 'Pengguna',
+          text: m['content']?.toString() ?? '',
+          timeAgo: created != null ? Formatters.relativeDate(created) : '',
+        );
+      }));
+    post.commentCount = post.comments.length;
+    notifyListeners();
+  }
+
+  Future<void> addComment(CommunityPost post, String text) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    final res = await _api.post(
+      '/activities/${post.id}/comments',
+      body: {'content': trimmed},
+    ) as Map<String, dynamic>;
+    final u = (res['user'] as Map<String, dynamic>?) ?? {};
+    post.comments.add(
+      ActivityComment(
+        id: res['id']?.toString(),
+        authorName: u['name']?.toString() ?? ProfileStore.instance.displayName,
+        text: res['content']?.toString() ?? trimmed,
+        timeAgo: 'Baru saja',
+      ),
+    );
+    post.commentCount = post.comments.length;
+    notifyListeners();
+  }
+
+  Future<void> deleteComment(CommunityPost post, String commentId) async {
+    await _api.delete('/comments/$commentId');
+    post.comments.removeWhere((c) => c.id == commentId);
+    post.commentCount = post.comments.length;
+    notifyListeners();
+  }
+
+  Future<List<CommunityUser>> searchUsers(String query) async {
+    final q = query.trim();
+    if (q.length < 2) return [];
+    final data = await _api.get('/users', query: {'q': q}) as List<dynamic>;
+    users = data
+        .map((e) => CommunityUser.fromApi(e as Map<String, dynamic>))
+        .toList();
+    notifyListeners();
+    return users;
+  }
+
+  Future<CommunityUser> fetchUserProfile(String userId) async {
+    final data = await _api.get('/users/$userId') as Map<String, dynamic>;
+    return CommunityUser.fromApi(data);
+  }
+
+  Future<void> toggleFollow(CommunityUser user) async {
+    if (user.isSelf) return;
+    if (user.isFollowing) {
+      await _api.delete('/users/${user.id}/follow');
+      user.isFollowing = false;
+      user.followers = (user.followers - 1).clamp(0, 1 << 30);
+    } else {
+      final res = await _api.post('/users/${user.id}/follow')
+      as Map<String, dynamic>;
+      user.isFollowing = res['is_following'] == true;
+      user.followers += 1;
+    }
+    notifyListeners();
+  }
+
+  Future<void> fetchLeaderboard({
+    String period = 'week',
+    String metric = 'distance',
+    ActivityType? type,
+    String tz = 'Asia/Jakarta',
+  }) async {
+    final query = <String, String>{
+      'period': period,
+      'metric': metric,
+      'tz': tz,
+      if (type != null) 'type': ProfileStore.typeToApi(type),
+    };
+    final data =
+    await _api.get('/leaderboard', query: query) as Map<String, dynamic>;
+    LeaderboardEntry parseEntry(Map<String, dynamic> m) {
+      final u = (m['user'] as Map<String, dynamic>?) ?? {};
+      return LeaderboardEntry(
+        rank: (m['rank'] as num?)?.toInt() ?? 0,
+        user: CommunityUser.fromApi(u),
+        distanceKm: ((m['distance_m'] as num?)?.toDouble() ?? 0) / 1000,
+        durationSec: (m['duration_s'] as num?)?.toInt() ?? 0,
+        activities: (m['activities'] as num?)?.toInt() ?? 0,
+        isMe: m['is_me'] == true,
+      );
+    }
+
+    final rawEntries = (data['entries'] as List<dynamic>?) ?? const [];
+    leaderboard =
+        rawEntries.map((e) => parseEntry(e as Map<String, dynamic>)).toList();
+    final me = data['me'] as Map<String, dynamic>?;
+    myLeaderboardEntry = me != null ? parseEntry(me) : null;
+    notifyListeners();
+  }
+
+  Future<void> fetchUnreadCount() async {
+    final data =
+    await _api.get('/notifications/unread-count') as Map<String, dynamic>;
+    _remoteUnreadCount = (data['unread_count'] as num?)?.toInt() ?? 0;
+    notifyListeners();
+  }
+
+  Future<void> fetchNotifications() async {
+    final data = await _api.get('/notifications') as List<dynamic>;
+    notifications = data.map((raw) {
+      final m = raw as Map<String, dynamic>;
+      final type = m['type']?.toString() ?? 'info';
+      final actor = (m['actor'] as Map<String, dynamic>?)?['name']?.toString() ??
+          'Seseorang';
+      final actTitle = m['activity_title']?.toString() ?? '';
+      final preview = m['preview']?.toString() ?? '';
+      final created =
+      DateTime.tryParse(m['created_at']?.toString() ?? '')?.toLocal();
+
+      final title = switch (type) {
+        'like' => '$actor menyukai aktivitas Anda',
+        'comment' => '$actor mengomentari aktivitas Anda',
+        'follow' => '$actor mulai mengikuti Anda',
+        _ => 'Notifikasi',
+      };
+      final subtitle = preview.isNotEmpty
+          ? '“$preview”'
+          : (actTitle.isNotEmpty ? actTitle : 'Lihat profil dan ikuti kembali.');
+
+      return AppNotificationItem(
+        id: (m['id'] as num?)?.toInt(),
+        title: title,
+        subtitle: subtitle,
+        timeLabel: created != null ? Formatters.relativeDate(created) : '',
+        section: 'Terbaru',
+        iconType: type,
+        isUnread: m['is_read'] != true,
+      );
+    }).toList();
+    _remoteUnreadCount = notifications.where((n) => n.isUnread).length;
+    notifyListeners();
+  }
+
+  Future<void> markAllNotificationsRead({List<int>? ids}) async {
+    final res = await _api.post(
+      '/notifications/read',
+      body: ids == null ? {} : {'ids': ids},
+    ) as Map<String, dynamic>;
+    for (final n in notifications) {
+      if (ids == null || (n.id != null && ids.contains(n.id))) {
+        n.isUnread = false;
+      }
+    }
+    _remoteUnreadCount = (res['unread_count'] as num?)?.toInt() ?? 0;
+    notifyListeners();
+  }
 
   void addPhotoPost({
     required String title,
@@ -280,15 +390,25 @@ class CommunityStore extends ChangeNotifier {
     String duration = '24:00',
     String pace = '6:51',
   }) {
-    final self = users.firstWhere((u) => u.isSelf);
     posts.insert(
       0,
       CommunityPost(
-        id: 'p_${DateTime.now().millisecondsSinceEpoch}',
-        user: self,
+        id: 'local_${DateTime.now().millisecondsSinceEpoch}',
+        user: CommunityUser(
+          id: ProfileStore.instance.userId?.toString() ?? 'u_self',
+          name: ProfileStore.instance.displayName,
+          username: '@anda',
+          city: '',
+          bio: '',
+          followers: 0,
+          following: 0,
+          activitiesCount: ProfileStore.instance.totalActivities,
+          isFollowing: true,
+          isSelf: true,
+        ),
         type: ActivityType.lari,
         title: title.trim().isEmpty ? 'Momen olahraga hari ini' : title.trim(),
-        metaLabel: 'Lari · Baru saja · Jakarta',
+        metaLabel: 'Lari · Baru saja',
         distance: distance,
         duration: duration,
         pace: pace,
@@ -298,39 +418,6 @@ class CommunityStore extends ChangeNotifier {
         caption: caption.trim().isEmpty ? null : caption.trim(),
       ),
     );
-    notifyListeners();
-  }
-
-  void toggleLike(CommunityPost post) {
-    post.isLiked = !post.isLiked;
-    post.likes += post.isLiked ? 1 : -1;
-    notifyListeners();
-  }
-
-  void addComment(CommunityPost post, String text) {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) return;
-    post.comments.add(
-      ActivityComment(
-        authorName: ProfileStore.instance.displayName,
-        text: trimmed,
-        timeAgo: 'Baru saja',
-      ),
-    );
-    notifyListeners();
-  }
-
-  void toggleFollow(CommunityUser user) {
-    if (user.isSelf) return;
-    user.isFollowing = !user.isFollowing;
-    user.followers += user.isFollowing ? 1 : -1;
-    notifyListeners();
-  }
-
-  void markAllNotificationsRead() {
-    for (final n in notifications) {
-      n.isUnread = false;
-    }
     notifyListeners();
   }
 }

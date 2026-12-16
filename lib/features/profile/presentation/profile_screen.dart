@@ -8,13 +8,25 @@ import 'edit_profile_screen.dart';
 import 'manual_activity_screen.dart';
 import 'personal_target_screen.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final store = ProfileStore.instance;
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
 
+class _ProfileScreenState extends State<ProfileScreen> {
+  final store = ProfileStore.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    store.fetchProfile();
+    store.fetchSummary();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: store,
       builder: (context, _) {

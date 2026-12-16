@@ -1,18 +1,50 @@
 import 'package:flutter/foundation.dart';
-import '../../activity/data/dummy_activities.dart';
+import '../../../core/services/api_client.dart';
 import '../../activity/domain/activity.dart';
 import '../../auth/data/auth_repository.dart';
 
-/// Menyimpan state profil, target mingguan, dan daftar aktivitas agar saling sinkron.
+class DailySummaryBar {
+  const DailySummaryBar({
+    required this.date,
+    required this.distanceKm,
+    required this.durationSec,
+    required this.activities,
+    this.calories,
+  });
+
+  final String date;
+  final double distanceKm;
+  final int durationSec;
+  final int activities;
+  final int? calories;
+}
+
 class ProfileStore extends ChangeNotifier {
   ProfileStore._();
   static final ProfileStore instance = ProfileStore._();
 
+  final _api = ApiClient.instance;
+
+  int? userId;
   String? _customName;
+  String? _customEmail;
+  String photoUrl = '';
   double weightKg = 60;
   double heightCm = 165;
   double weeklyTargetKm = 20;
-  final List<Activity> activities = List<Activity>.of(dummyActivities);
+
+  double totalDistanceKm = 0;
+  int totalDurationSec = 0;
+  int totalActivities = 0;
+  final List<Activity> activities = [];
+
+  bool caloriesAvailable = false;
+  double targetDoneKm = 0;
+  double targetPercent = 0;
+  List<DailySummaryBar> summaryDays = [];
+
+  bool isLoading = false;
+  String? errorMessage;
 
   String get displayName {
     if (_customName != null && _customName!.trim().isNotEmpty) {
@@ -21,71 +53,184 @@ class ProfileStore extends ChangeNotifier {
     return AuthRepository.instance.currentUser?.name ?? 'Rina Putri';
   }
 
-  String get email =>
-      AuthRepository.instance.currentUser?.email ?? 'rina.putri@gmail.com';
+  String get email {
+    if (_customEmail != null && _customEmail!.trim().isNotEmpty) {
+      return _customEmail!.trim();
+    }
+    return AuthRepository.instance.currentUser?.email ?? 'rina.putri@gmail.com';
+  }
 
   String get joinedLabel => 'Bergabung sejak Oktober 2026';
 
-  double get totalDistanceKm {
-    double sum = 0;
-    for (final item in activities) {
-      final cleaned = item.distance.replaceAll(RegExp(r'[^0-9,.]'), '').replaceAll(',', '.');
-      sum += double.tryParse(cleaned) ?? 0;
-    }
-    return sum;
-  }
+  // Kompatibilitas dengan UI Profil & Leaderboard
+  double get weeklyDistanceKm => targetDoneKm;
 
   String get formattedTotalDistance =>
       '${totalDistanceKm.toStringAsFixed(1).replaceAll('.', ',')} km';
 
-  int get totalActivities => activities.length;
+  static String typeToApi(ActivityType type) => switch (type) {
+    ActivityType.lari => 'run',
+    ActivityType.jalan => 'walk',
+    ActivityType.sepeda => 'cycle',
+  };
 
-  /// Jarak minggu ini (simulasi 12 km default sesuai desain jika belum ada input baru)
-  double get weeklyDistanceKm {
-    double sum = 0;
-    for (final item in activities) {
-      if (item.dateLabel.contains('Hari ini') ||
-          item.dateLabel.contains('Kemarin') ||
-          item.dateLabel.contains('23 Okt')) {
-        final cleaned = item.distance.replaceAll(RegExp(r'[^0-9,.]'), '').replaceAll(',', '.');
-        sum += double.tryParse(cleaned) ?? 0;
+  static ActivityType typeFromApi(String? raw) => switch (raw) {
+    'walk' => ActivityType.jalan,
+    'cycle' => ActivityType.sepeda,
+    _ => ActivityType.lari,
+  };
+
+  Future<void> fetchProfile() async {
+    isLoading = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
+      final data = await _api.get('/me') as Map<String, dynamic>;
+      userId = (data['id'] as num?)?.toInt();
+      _customName = data['name']?.toString() ?? _customName;
+      _customEmail = data['email']?.toString() ?? _customEmail;
+      photoUrl = data['photo_url']?.toString() ?? '';
+      weightKg = (data['weight_kg'] as num?)?.toDouble() ?? weightKg;
+      weeklyTargetKm =
+          (data['weekly_target_km'] as num?)?.toDouble() ?? weeklyTargetKm;
+
+      final totals = data['totals'] as Map<String, dynamic>?;
+      if (totals != null) {
+        totalDistanceKm = ((totals['distance_m'] as num?)?.toDouble() ?? 0) / 1000;
+        totalDurationSec = (totals['duration_s'] as num?)?.toInt() ?? 0;
+        totalActivities = (totals['activities'] as num?)?.toInt() ?? 0;
       }
+    } catch (e) {
+      errorMessage = e.toString();
+    } finally {
+      isLoading = false;
+      notifyListeners();
     }
-    return sum > 0 ? sum : 12.0;
   }
 
-  void updateProfile({
-    required String name,
-    required double weight,
-    required double height,
-  }) {
-    _customName = name;
-    weightKg = weight;
-    heightCm = height;
+  Future<void> updateProfile({
+    String? name,
+    String? photoUrl,
+    double? weightKg,
+    double? weight,
+    double? heightCm,
+    double? height,
+    double? weeklyTargetKm,
+  }) async {
+    final finalWeight = weightKg ?? weight;
+    final finalHeight = heightCm ?? height;
+
+    if (finalWeight != null && finalWeight < 0) {
+      throw ApiException(400, 'Berat badan tidak boleh negatif');
+    }
+    if (finalHeight != null) this.heightCm = finalHeight;
+
+    final body = <String, dynamic>{
+      if (name != null) 'name': name.trim(),
+      if (photoUrl != null) 'photo_url': photoUrl.trim(),
+      if (finalWeight != null) 'weight_kg': finalWeight,
+      if (weeklyTargetKm != null) 'weekly_target_km': weeklyTargetKm,
+    };
+
+    final data = await _api.put('/me', body: body) as Map<String, dynamic>;
+    _customName = data['name']?.toString() ?? _customName;
+    this.photoUrl = data['photo_url']?.toString() ?? this.photoUrl;
+    this.weightKg = (data['weight_kg'] as num?)?.toDouble() ?? this.weightKg;
+    this.weeklyTargetKm =
+        (data['weekly_target_km'] as num?)?.toDouble() ?? this.weeklyTargetKm;
     notifyListeners();
   }
 
-  void updateWeeklyTarget(double targetKm) {
-    weeklyTargetKm = targetKm;
+  Future<void> updateWeeklyTarget(double targetKm) async {
+    await updateProfile(weeklyTargetKm: targetKm);
+  }
+
+  Future<void> fetchSummary({
+    String period = 'week',
+    String? date,
+    String tz = 'Asia/Jakarta',
+  }) async {
+    final query = <String, String>{
+      'period': period,
+      'tz': tz,
+      if (date != null) 'date': date,
+    };
+    final data =
+    await _api.get('/stats/summary', query: query) as Map<String, dynamic>;
+    caloriesAvailable = data['calories_available'] == true;
+
+    final target = data['target'] as Map<String, dynamic>?;
+    if (target != null) {
+      targetDoneKm = (target['done_km'] as num?)?.toDouble() ?? 0;
+      targetPercent = (target['percent'] as num?)?.toDouble() ?? 0;
+    }
+
+    final rawDays = (data['days'] as List<dynamic>?) ?? const [];
+    summaryDays = rawDays.map((e) {
+      final m = e as Map<String, dynamic>;
+      return DailySummaryBar(
+        date: m['date']?.toString() ?? '',
+        distanceKm: ((m['distance_m'] as num?)?.toDouble() ?? 0) / 1000,
+        durationSec: (m['duration_s'] as num?)?.toInt() ?? 0,
+        activities: (m['activities'] as num?)?.toInt() ?? 0,
+        calories: (m['calories'] as num?)?.toInt(),
+      );
+    }).toList();
     notifyListeners();
   }
 
-  void addActivity(Activity activity) {
+  Future<void> addActivity(Activity activity) async {
     activities.insert(0, activity);
     notifyListeners();
+    await createManualActivity(
+      title: activity.title,
+      type: activity.type,
+      startedAtLocal: activity.startedAt,
+      distanceKm: activity.distanceKm,
+      durationSec: activity.durationSec,
+    );
   }
 
-  void updateActivity(int index, Activity updated) {
-    if (index >= 0 && index < activities.length) {
-      activities[index] = updated;
-      notifyListeners();
-    }
+  Future<void> removeActivity(String id) async {
+    await deleteActivity(id);
   }
 
-  void removeActivity(int index) {
-    if (index >= 0 && index < activities.length) {
-      activities.removeAt(index);
-      notifyListeners();
-    }
+  Future<void> createManualActivity({
+    required String title,
+    required ActivityType type,
+    required DateTime startedAtLocal,
+    required double distanceKm,
+    required int durationSec,
+    String visibility = 'followers',
+  }) async {
+    await _api.post('/activities', body: {
+      'title': title.trim(),
+      'type': typeToApi(type),
+      'started_at': startedAtLocal.toUtc().toIso8601String(),
+      'distance_m': (distanceKm * 1000).round(),
+      'duration_s': durationSec,
+      'visibility': visibility,
+    });
+    await fetchProfile();
+  }
+
+  Future<void> updateActivity({
+    required String id,
+    String? title,
+    ActivityType? type,
+    String? visibility,
+  }) async {
+    await _api.put('/activities/$id', body: {
+      if (title != null) 'title': title.trim(),
+      if (type != null) 'type': typeToApi(type),
+      if (visibility != null) 'visibility': visibility,
+    });
+    notifyListeners();
+  }
+
+  Future<void> deleteActivity(String id) async {
+    await _api.delete('/activities/$id');
+    activities.removeWhere((a) => a.id == id);
+    await fetchProfile();
   }
 }

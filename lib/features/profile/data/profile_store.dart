@@ -17,7 +17,7 @@ class ProfileStore extends ChangeNotifier {
   double weeklyTargetKm = 20;
   double _backendTotalDistanceKm = 0;
   int _backendTotalActivities = 0;
-  double _backendWeeklyDistanceKm = 0;
+  double? _backendWeeklyDistanceKm;
   bool isLoading = false;
 
   void _syncFromActivities() {
@@ -56,7 +56,7 @@ class ProfileStore extends ChangeNotifier {
   List<Activity> get activities => ActivityRepository.instance.all;
 
   double get weeklyDistanceKm {
-    if (_backendWeeklyDistanceKm > 0) return _backendWeeklyDistanceKm;
+    if (_backendWeeklyDistanceKm != null) return _backendWeeklyDistanceKm!;
     double sum = 0;
     for (final item in activities) {
       final now = DateTime.now();
@@ -65,7 +65,7 @@ class ProfileStore extends ChangeNotifier {
         sum += item.distanceKm;
       }
     }
-    return sum > 0 ? sum : 12.0;
+    return sum;
   }
 
   Future<void> refreshProfile() async {
@@ -96,7 +96,7 @@ class ProfileStore extends ChangeNotifier {
       try {
         final stats = await ApiService.instance.getStatsSummary(period: 'week');
         final targetInfo = stats['target'] as Map<String, dynamic>? ?? {};
-        if (targetInfo.containsKey('done_km')) {
+        if (targetInfo.containsKey('done_km') && targetInfo['done_km'] != null) {
           _backendWeeklyDistanceKm =
               (targetInfo['done_km'] as num).toDouble();
         }

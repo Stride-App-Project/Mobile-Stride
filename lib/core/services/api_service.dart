@@ -23,8 +23,8 @@ class ApiService {
   /// - emulator Android -> http://10.0.2.2:8080
   /// - web / desktop / real device via --dart-define -> configurable
   static const String _defaultUrl = kIsWeb
-      ? 'http://localhost:8080'
-      : 'http://10.0.2.2:8080';
+      ? ' https://api.kalcera.cloud,'
+      : ' https://api.kalcera.cloud,';
 
   String baseUrl = const String.fromEnvironment('API_BASE_URL',
       defaultValue: _defaultUrl);

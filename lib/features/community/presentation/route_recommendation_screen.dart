@@ -14,16 +14,16 @@ class _RouteRecommendationScreenState extends State<RouteRecommendationScreen> {
 
   static const _routes = [
     (
-    name: 'Lingkar GBK',
-    meta: '5,2 km · Mudah · Jalan beraspal',
-    tag: 'Lari & jalan kaki',
-    duration: '±32 menit',
+      name: 'Lingkar GBK',
+      meta: '5,2 km · Mudah · Jalan beraspal',
+      tag: 'Lari & jalan kaki',
+      duration: '±32 menit',
     ),
     (
-    name: 'Taman Kota',
-    meta: '3,2 km · Mudah · Teduh & datar',
-    tag: 'Jalan santai',
-    duration: '±22 menit',
+      name: 'Taman Kota',
+      meta: '3,2 km · Mudah · Teduh & datar',
+      tag: 'Jalan santai',
+      duration: '±22 menit',
     ),
   ];
 
@@ -74,10 +74,12 @@ class _RouteRecommendationScreenState extends State<RouteRecommendationScreen> {
                             Positioned(
                               top: 42,
                               left: 135,
-                              child: _MapBadge(text: '3,2 km', active: _selectedRoute == 1),
+                              child: _MapBadge(
+                                  text: '3,2 km', active: _selectedRoute == 1),
                             ),
                             Center(
-                              child: _MapBadge(text: '5,2 km', active: _selectedRoute == 0),
+                              child: _MapBadge(
+                                  text: '5,2 km', active: _selectedRoute == 0),
                             ),
                             const Positioned(
                               bottom: 24,
@@ -147,14 +149,15 @@ class _RouteRecommendationScreenState extends State<RouteRecommendationScreen> {
                             if (_selectedRoute == i) ...[
                               const SizedBox(height: 12),
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 10, vertical: 5),
                                     decoration: BoxDecoration(
-                                      color:
-                                      AppColors.primary.withValues(alpha: 0.12),
+                                      color: AppColors.primary
+                                          .withValues(alpha: 0.12),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
@@ -196,7 +199,8 @@ class _RouteRecommendationScreenState extends State<RouteRecommendationScreen> {
                     final chosen = _routes[_selectedRoute].name;
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Rute "$chosen" siap digunakan!')),
+                      SnackBar(
+                          content: Text('Rute "$chosen" siap digunakan!')),
                     );
                   },
                   style: ElevatedButton.styleFrom(
@@ -209,7 +213,8 @@ class _RouteRecommendationScreenState extends State<RouteRecommendationScreen> {
                   ),
                   child: const Text(
                     'Mulai Rute Ini',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    style:
+                        TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                   ),
                 ),
               ),

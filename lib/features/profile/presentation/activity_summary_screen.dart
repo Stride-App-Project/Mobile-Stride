@@ -40,7 +40,7 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
         final bars = _isMonthly ? _monthlyBars : _weeklyBars;
         final maxVal = _isMonthly ? 20.0 : 6.0;
         final totalKm = _isMonthly
-            ? 53.0
+            ? store.totalDistanceKm
             : store.weeklyDistanceKm;
         final target = store.weeklyTargetKm;
         final pct = ((totalKm / target) * 100).clamp(0, 100).toInt();

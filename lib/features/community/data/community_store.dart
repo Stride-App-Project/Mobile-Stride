@@ -208,119 +208,9 @@ class CommunityStore extends ChangeNotifier {
   bool isLoadingFeed = false;
 
   void _initData() {
-    final dimas = CommunityUser(
-      id: 'u1',
-      name: 'Dimas Pratama',
-      username: '@dimaslari',
-      city: 'Jakarta',
-      bio: 'Menikmati kota, satu kilometer setiap pagi.',
-      followers: 248,
-      following: 186,
-      activitiesCount: 42,
-      isFollowing: true,
-    );
-
-    final ayu = CommunityUser(
-      id: 'u2',
-      name: 'Ayu Lestari',
-      username: '@ayulestari',
-      city: 'Jakarta',
-      bio: 'Lari santai akhir pekan & kopi pagi.',
-      followers: 194,
-      following: 152,
-      activitiesCount: 35,
-      isFollowing: true,
-    );
-
-    final bima = CommunityUser(
-      id: 'u3',
-      name: 'Bima Saputra',
-      username: '@bimagowes',
-      city: 'Tangerang',
-      bio: 'Gowes jarak jauh & eksplor rute baru.',
-      followers: 120,
-      following: 98,
-      activitiesCount: 28,
-      isFollowing: false,
-    );
-
-    final selfUser = CommunityUser(
-      id: 'u_self',
-      name: ProfileStore.instance.displayName,
-      username: '@rinaputri',
-      city: 'Akun Anda',
-      bio: 'Langkah kecil, cerita besar.',
-      followers: 84,
-      following: 62,
-      activitiesCount: ProfileStore.instance.totalActivities,
-      isFollowing: true,
-      isSelf: true,
-    );
-
-    users = [dimas, ayu, bima, selfUser];
-
-    posts = [
-      CommunityPost(
-        id: 'p1',
-        user: dimas,
-        type: ActivityType.lari,
-        title: 'Putaran pagi di Senayan',
-        metaLabel: 'Lari · Hari ini, 06.12 · Jakarta',
-        distance: '5,20 km',
-        duration: '32:00',
-        pace: '6:09',
-        likes: 24,
-        comments: [
-          const ActivityComment(
-            authorName: 'Ayu Lestari',
-            text: 'Pace-nya makin mantap, Dim! 🔥',
-            timeAgo: '12 menit lalu',
-          ),
-          const ActivityComment(
-            authorName: 'Rina Putri',
-            text: 'Rutenya adem banget. Besok ikut, ya!',
-            timeAgo: '8 menit lalu',
-          ),
-        ],
-      ),
-      CommunityPost(
-        id: 'p2',
-        user: ayu,
-        type: ActivityType.lari,
-        title: 'Lari santai di Senayan',
-        metaLabel: 'Lari · Hari ini, 08.12 · Jakarta',
-        distance: '5,20 km',
-        duration: '36:24',
-        pace: '7:00',
-        likes: 18,
-        comments: [
-          const ActivityComment(
-            authorName: 'Dimas Pratama',
-            text: 'Mantap konsisten terus pagi-pagi!',
-            timeAgo: '20 menit lalu',
-          ),
-        ],
-      ),
-    ];
-
-    notifications = [
-      AppNotificationItem(
-        title: 'Dimas menyukai aktivitas Anda',
-        subtitle: 'Lari pagi di Senayan',
-        timeLabel: '5 menit lalu',
-        section: 'Hari ini',
-        iconType: 'like',
-        isUnread: true,
-      ),
-      AppNotificationItem(
-        title: 'Ayu mengomentari aktivitas Anda',
-        subtitle: '“Semangat terus, Rina! 🔥”',
-        timeLabel: '12 menit lalu',
-        section: 'Hari ini',
-        iconType: 'comment',
-        isUnread: true,
-      ),
-    ];
+    users = [];
+    posts = [];
+    notifications = [];
   }
 
   int get unreadNotificationCount {
@@ -339,6 +229,8 @@ class CommunityStore extends ChangeNotifier {
       final feedList = await ApiService.instance.getFeed();
       if (feedList.isNotEmpty) {
         posts = feedList.map((j) => CommunityPost.fromBackendJson(j)).toList();
+      } else {
+        posts = [];
       }
     } catch (e) {
       debugPrint('Failed to fetch feed: $e');
@@ -352,9 +244,7 @@ class CommunityStore extends ChangeNotifier {
     if (ApiService.instance.authToken == null) return;
     try {
       final list = await ApiService.instance.getNotifications();
-      if (list.isNotEmpty) {
-        notifications = list.map((j) => AppNotificationItem.fromBackendJson(j)).toList();
-      }
+      notifications = list.map((j) => AppNotificationItem.fromBackendJson(j)).toList();
       unreadNotificationCountBackend =
           await ApiService.instance.getUnreadNotificationCount();
       notifyListeners();
@@ -371,7 +261,20 @@ class CommunityStore extends ChangeNotifier {
     String duration = '24:00',
     String pace = '6:51',
   }) {
-    final self = users.firstWhere((u) => u.isSelf, orElse: () => users.first);
+    final selfName = ProfileStore.instance.displayName;
+    final self = CommunityUser(
+      id: 'u_self',
+      name: selfName,
+      username: '@${selfName.toLowerCase().replaceAll(' ', '')}',
+      city: 'Akun Anda',
+      bio: '',
+      followers: 0,
+      following: 0,
+      activitiesCount: ProfileStore.instance.totalActivities,
+      isFollowing: true,
+      isSelf: true,
+    );
+
     posts.insert(
       0,
       CommunityPost(

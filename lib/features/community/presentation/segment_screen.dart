@@ -70,12 +70,14 @@ class SegmentScreen extends StatelessWidget {
                         top: 12,
                         child: Text(
                           'Jl. Gerbang Pemuda',
-                          style: TextStyle(fontSize: 10, color: AppColors.textGrey),
+                          style:
+                              TextStyle(fontSize: 10, color: AppColors.textGrey),
                         ),
                       ),
                       Center(
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
                             color: AppColors.surface,
                             borderRadius: BorderRadius.circular(10),
@@ -101,7 +103,8 @@ class SegmentScreen extends StatelessWidget {
                         bottom: 8,
                         child: Text(
                           '© OpenStreetMap',
-                          style: TextStyle(fontSize: 9, color: AppColors.textGrey),
+                          style:
+                              TextStyle(fontSize: 9, color: AppColors.textGrey),
                         ),
                       ),
                     ],
@@ -121,7 +124,8 @@ class SegmentScreen extends StatelessWidget {
               child: const Row(
                 children: [
                   Expanded(
-                    child: _SegmentStat(value: '0,80 km', label: 'Panjang segmen'),
+                    child:
+                        _SegmentStat(value: '0,80 km', label: 'Panjang segmen'),
                   ),
                   Expanded(
                     child: _SegmentStat(value: '4 m', label: 'Elevasi naik'),
@@ -149,7 +153,8 @@ class SegmentScreen extends StatelessWidget {
             const SizedBox(height: 12),
             for (final item in _leaders) ...[
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
                   color: AppColors.surface,
                   borderRadius: BorderRadius.circular(14),
@@ -164,13 +169,16 @@ class SegmentScreen extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
-                          color: item.rank == 1 ? AppColors.primary : AppColors.textGrey,
+                          color: item.rank == 1
+                              ? AppColors.primary
+                              : AppColors.textGrey,
                         ),
                       ),
                     ),
                     CircleAvatar(
                       radius: 17,
-                      backgroundColor: AppColors.primary.withValues(alpha: 0.15),
+                      backgroundColor:
+                          AppColors.primary.withValues(alpha: 0.15),
                       child: Text(
                         item.name[0],
                         style: const TextStyle(
@@ -196,7 +204,9 @@ class SegmentScreen extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
-                        color: item.rank == 1 ? AppColors.primary : AppColors.textDark,
+                        color: item.rank == 1
+                            ? AppColors.primary
+                            : AppColors.textDark,
                       ),
                     ),
                   ],

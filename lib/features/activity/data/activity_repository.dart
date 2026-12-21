@@ -1,12 +1,9 @@
 import 'package:flutter/foundation.dart';
 import '../../../core/services/api_service.dart';
 import '../domain/activity.dart';
-import 'dummy_activities.dart';
 
 class ActivityRepository extends ChangeNotifier {
-  ActivityRepository._() {
-    _items.addAll(dummyActivities);
-  }
+  ActivityRepository._();
   static final ActivityRepository instance = ActivityRepository._();
 
   final List<Activity> _items = [];

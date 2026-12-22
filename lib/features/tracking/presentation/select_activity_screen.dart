@@ -41,10 +41,10 @@ class _SelectActivityScreenState extends State<SelectActivityScreen> {
         title: Text(serviceOff ? 'GPS belum aktif' : 'Izin lokasi diperlukan'),
         content: Text(
           serviceOff
-              ? 'Nyalakan lokasi perangkat agar Stride bisa merekam jejakmu.'
+              ? 'Nyalakan lokasi perangkat agar Kalcera bisa merekam jejakmu.'
               : forever
               ? 'Izin lokasi ditolak permanen. Aktifkan lewat pengaturan aplikasi.'
-              : 'Stride butuh izin lokasi untuk merekam rute dan jarakmu.',
+              : 'Kalcera butuh izin lokasi untuk merekam rute dan jarakmu.',
         ),
         actions: [
           TextButton(

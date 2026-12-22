@@ -67,7 +67,7 @@ class _SmartwatchScreenState extends State<SmartwatchScreen> {
                         ),
                         SizedBox(height: 4),
                         Text(
-                          'Satukan aktivitas dari jam ke JejakKu.',
+                          'Satukan aktivitas dari jam ke Kalcera.',
                           style: TextStyle(fontSize: 12, color: AppColors.textGrey),
                         ),
                       ],

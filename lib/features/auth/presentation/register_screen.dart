@@ -191,7 +191,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       style: linkStyle,
                       recognizer: _privacyTap,
                     ),
-                    const TextSpan(text: ' JejakKu.'),
+                    const TextSpan(text: ' Kalcera.'),
                   ],
                 ),
               ),

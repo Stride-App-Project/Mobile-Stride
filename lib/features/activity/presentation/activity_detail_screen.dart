@@ -7,9 +7,14 @@ import '../domain/activity.dart';
 import 'route_playback_screen.dart';
 
 class ActivityDetailScreen extends StatefulWidget {
-  const ActivityDetailScreen({super.key, required this.activity});
+  const ActivityDetailScreen({
+    super.key,
+    required this.activity,
+    this.isReadOnly = false,
+  });
 
   final Activity activity;
+  final bool isReadOnly;
 
   @override
   State<ActivityDetailScreen> createState() => _ActivityDetailScreenState();
@@ -20,11 +25,25 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
   static const _green = Color(0xFF3BA776);
 
   late Activity _a;
+  bool _loadingRoute = false;
 
   @override
   void initState() {
     super.initState();
     _a = widget.activity;
+    if (!_a.isManual && _a.route.length < 2) {
+      _loadDetailRoute();
+    }
+  }
+
+  Future<void> _loadDetailRoute() async {
+    setState(() => _loadingRoute = true);
+    final detailed = await ActivityRepository.instance.fetchDetail(_a.id);
+    if (!mounted) return;
+    setState(() {
+      _loadingRoute = false;
+      if (detailed != null) _a = detailed;
+    });
   }
 
   void _apply(Activity updated) {
@@ -86,6 +105,14 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                 onTap: () {
                   Navigator.pop(ctx);
                   _changeType();
+                },
+              ),
+              _SheetRow(
+                icon: Icons.share_outlined,
+                label: 'Bagikan / Ubah visibilitas',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _changeVisibility();
                 },
               ),
               _SheetRow(
@@ -174,6 +201,68 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
     );
     if (picked != null && picked != _a.type) {
       _apply(_a.copyWith(type: picked));
+    }
+  }
+
+  Future<void> _changeVisibility() async {
+    const options = [
+      (value: 'public', label: 'Publik', desc: 'Semua orang di komunitas bisa melihat', icon: Icons.public),
+      (value: 'followers', label: 'Pengikut', desc: 'Hanya pengikutmu yang bisa melihat', icon: Icons.people_outline),
+      (value: 'private', label: 'Privat', desc: 'Hanya terlihat olehmu', icon: Icons.lock_outline),
+    ];
+
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Bagikan aktivitas ke komunitas',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final opt in options)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(opt.icon, color: AppColors.primary),
+                  title: Text(opt.label),
+                  subtitle: Text(
+                    opt.desc,
+                    style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
+                  ),
+                  trailing: opt.value == _a.visibility
+                      ? const Icon(Icons.check, color: AppColors.primary)
+                      : null,
+                  onTap: () => Navigator.pop(ctx, opt.value),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null && picked != _a.visibility) {
+      _apply(_a.copyWith(visibility: picked));
+      if (!mounted) return;
+      final label = switch (picked) {
+        'public' => 'Publik',
+        'private' => 'Privat',
+        _ => 'Pengikut',
+      };
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Visibilitas diubah ke $label.')),
+      );
     }
   }
 
@@ -309,11 +398,12 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                     ),
                   ),
                 ),
-                IconButton(
-                  onPressed: _showManageSheet,
-                  icon: const Icon(Icons.more_horiz,
-                      size: 22, color: AppColors.textDark),
-                ),
+                if (!widget.isReadOnly)
+                  IconButton(
+                    onPressed: _showManageSheet,
+                    icon: const Icon(Icons.more_horiz,
+                        size: 22, color: AppColors.textDark),
+                  ),
               ],
             ),
             const SizedBox(height: 16),
@@ -327,6 +417,46 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: AppColors.primary,
+                  ),
+                ),
+                const Spacer(),
+                InkWell(
+                  onTap: widget.isReadOnly ? null : _changeVisibility,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          switch (a.visibility) {
+                            'public' => Icons.public,
+                            'private' => Icons.lock_outline,
+                            _ => Icons.people_outline,
+                          },
+                          size: 12,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          switch (a.visibility) {
+                            'public' => 'Publik',
+                            'private' => 'Privat',
+                            _ => 'Pengikut',
+                          },
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -347,18 +477,29 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
               style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
             ),
             const SizedBox(height: 16),
-            MapCard(
-              route: a.route,
-              height: 240,
-              onPlayPressed: a.route.length >= 2
-                  ? () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => RoutePlaybackScreen(activity: a),
-                        ),
-                      )
-                  : null,
-            ),
+            if (_loadingRoute && a.route.length < 2)
+              Container(
+                height: 240,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEEF1EC),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                alignment: Alignment.center,
+                child: const CircularProgressIndicator(strokeWidth: 2),
+              )
+            else
+              MapCard(
+                route: a.route,
+                height: 240,
+                onPlayPressed: a.route.length >= 2
+                    ? () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => RoutePlaybackScreen(activity: a),
+                          ),
+                        )
+                    : null,
+              ),
             const SizedBox(height: 10),
             Row(
               children: [

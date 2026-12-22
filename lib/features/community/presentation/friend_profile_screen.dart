@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../activity/presentation/activity_detail_screen.dart';
 import '../data/community_store.dart';
 import 'comments_screen.dart';
 
@@ -14,13 +15,32 @@ class FriendProfileScreen extends StatefulWidget {
 
 class _FriendProfileScreenState extends State<FriendProfileScreen> {
   final store = CommunityStore.instance;
+  late CommunityUser _user;
   List<CommunityPost> _photoPosts = [];
   bool _loadingPosts = true;
 
   @override
   void initState() {
     super.initState();
-    _loadPhotoPosts();
+    _user = widget.user;
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    await Future.wait([
+      _loadUserProfile(),
+      _loadPhotoPosts(),
+    ]);
+  }
+
+  Future<void> _loadUserProfile() async {
+    try {
+      final fresh = await store.fetchUserProfile(widget.user.id);
+      if (!mounted) return;
+      setState(() => _user = fresh);
+    } catch (_) {
+      // Biarkan data awal jika gagal memuat profil terbaru
+    }
   }
 
   Future<void> _loadPhotoPosts() async {
@@ -37,7 +57,7 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = widget.user;
+    final user = _user;
 
     return AnimatedBuilder(
       animation: store,
@@ -72,7 +92,7 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
           ),
           body: SafeArea(
             child: RefreshIndicator(
-              onRefresh: _loadPhotoPosts,
+              onRefresh: _loadData,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -307,61 +327,73 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
                       ),
                       const SizedBox(height: 12),
                       for (final post in activityPosts) ...[
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: AppColors.border),
+                        InkWell(
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ActivityDetailScreen(
+                                activity: post.toActivity(),
+                                isReadOnly: !post.user.isSelf,
+                              ),
+                            ),
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                post.title,
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textDark,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                post.metaLabel,
-                                style: const TextStyle(
-                                    fontSize: 11, color: AppColors.textGrey),
-                              ),
-                              const SizedBox(height: 12),
-                              Container(
-                                height: 120,
-                                width: double.infinity,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFE9ECE8),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: const Center(
-                                  child: Icon(Icons.map_outlined,
-                                      color: AppColors.primary, size: 36),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _MiniStat(
-                                        value: post.distance, label: 'Jarak'),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  post.title,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textDark,
                                   ),
-                                  Expanded(
-                                    child: _MiniStat(
-                                        value: post.duration, label: 'Durasi'),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  post.metaLabel,
+                                  style: const TextStyle(
+                                      fontSize: 11, color: AppColors.textGrey),
+                                ),
+                                const SizedBox(height: 12),
+                                Container(
+                                  height: 120,
+                                  width: double.infinity,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFE9ECE8),
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
-                                  Expanded(
-                                    child: _MiniStat(
-                                        value: post.pace, label: 'Menit/km'),
+                                  child: const Center(
+                                    child: Icon(Icons.map_outlined,
+                                        color: AppColors.primary, size: 36),
                                   ),
-                                ],
-                              ),
-                            ],
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _MiniStat(
+                                          value: post.distance, label: 'Jarak'),
+                                    ),
+                                    Expanded(
+                                      child: _MiniStat(
+                                          value: post.duration, label: 'Durasi'),
+                                    ),
+                                    Expanded(
+                                      child: _MiniStat(
+                                          value: post.pace, label: 'Menit/km'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),

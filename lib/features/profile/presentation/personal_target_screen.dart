@@ -62,9 +62,9 @@ class PersonalTargetScreen extends StatelessWidget {
         final firstName = store.displayName.split(' ').first;
         final done = store.weeklyDistanceKm;
         final target = store.weeklyTargetKm;
-        final progress = (done / target).clamp(0.0, 1.0);
+        final progress = target > 0 ? (done / target).clamp(0.0, 1.0) : 0.0;
         final percent = (progress * 100).round();
-        final remaining = (target - done).clamp(0.0, target);
+        final remaining = target > 0 ? (target - done).clamp(0.0, target) : 0.0;
 
         return Scaffold(
           backgroundColor: AppColors.background,
@@ -162,7 +162,7 @@ class PersonalTargetScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 20),
                               Text(
-                                '${done.toStringAsFixed(0)} dari ${target.toStringAsFixed(0)} km',
+                                '${done.toStringAsFixed(1).replaceAll('.', ',')} dari ${target.toStringAsFixed(0)} km',
                                 style: const TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w800,
@@ -185,7 +185,7 @@ class PersonalTargetScreen extends StatelessWidget {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        '${done.toStringAsFixed(0)} km',
+                                        '${done.toStringAsFixed(1).replaceAll('.', ',')} km',
                                         style: const TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.w800,
@@ -202,7 +202,7 @@ class PersonalTargetScreen extends StatelessWidget {
                                     crossAxisAlignment: CrossAxisAlignment.end,
                                     children: [
                                       Text(
-                                        '${remaining.toStringAsFixed(0)} km',
+                                        '${remaining.toStringAsFixed(1).replaceAll('.', ',')} km',
                                         style: const TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.w800,

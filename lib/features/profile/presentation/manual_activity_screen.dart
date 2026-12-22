@@ -61,6 +61,8 @@ class _ManualActivityScreenState extends State<ManualActivityScreen> {
   }
 
   bool _isSaving = false;
+  bool _shareToCommunity = false;
+  String _shareVisibility = 'followers';
 
   Future<void> _save() async {
     if (_isSaving) return;
@@ -107,6 +109,7 @@ class _ManualActivityScreenState extends State<ManualActivityScreen> {
       distance: '${distVal.toStringAsFixed(1).replaceAll('.', ',')} km',
       duration: durationText,
       pace: paceText,
+      visibility: _shareToCommunity ? _shareVisibility : 'private',
       isManual: true,
     );
 
@@ -243,6 +246,117 @@ class _ManualActivityScreenState extends State<ManualActivityScreen> {
                         const SizedBox(width: 10),
                         Expanded(child: _DurationBox(controller: _secCtrl, unit: 'detik')),
                       ],
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.share_outlined,
+                                  size: 18, color: AppColors.primary),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Bagikan ke komunitas',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textDark,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Tampilkan aktivitas ini di feed komunitas',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.textGrey,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Switch.adaptive(
+                                value: _shareToCommunity,
+                                activeTrackColor: AppColors.primary,
+                                onChanged: (val) =>
+                                    setState(() => _shareToCommunity = val),
+                              ),
+                            ],
+                          ),
+                          if (_shareToCommunity) ...[
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final opt in const [
+                                  (
+                                    value: 'followers',
+                                    label: 'Pengikut',
+                                    icon: Icons.people_outline
+                                  ),
+                                  (
+                                    value: 'public',
+                                    label: 'Publik',
+                                    icon: Icons.public
+                                  ),
+                                ])
+                                  InkWell(
+                                    onTap: () => setState(
+                                        () => _shareVisibility = opt.value),
+                                    borderRadius: BorderRadius.circular(20),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 14, vertical: 9),
+                                      decoration: BoxDecoration(
+                                        color: _shareVisibility == opt.value
+                                            ? AppColors.primary
+                                            : AppColors.primary
+                                                .withValues(alpha: 0.10),
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            opt.icon,
+                                            size: 15,
+                                            color: _shareVisibility == opt.value
+                                                ? Colors.white
+                                                : AppColors.primary,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            opt.label,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color:
+                                                  _shareVisibility == opt.value
+                                                      ? Colors.white
+                                                      : AppColors.primary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 14),
                     const Row(

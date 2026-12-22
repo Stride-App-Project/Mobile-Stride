@@ -50,6 +50,8 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
   }
 
   bool _isSaving = false;
+  bool _shareToCommunity = false;
+  String _shareVisibility = 'followers';
 
   @override
   void initState() {
@@ -90,6 +92,7 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
         mapVariant: repo.all.length % 3,
         location: _locationLabel,
         route: widget.route,
+        visibility: _shareToCommunity ? _shareVisibility : 'private',
       ),
     );
 
@@ -264,6 +267,78 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
                   ),
                 ),
               ),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.share_outlined,
+                            size: 18, color: AppColors.primary),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Bagikan ke komunitas',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textDark,
+                                ),
+                              ),
+                              Text(
+                                'Tampilkan aktivitas ini di feed komunitas',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textGrey,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch.adaptive(
+                          value: _shareToCommunity,
+                          activeTrackColor: AppColors.primary,
+                          onChanged: (val) =>
+                              setState(() => _shareToCommunity = val),
+                        ),
+                      ],
+                    ),
+                    if (_shareToCommunity) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _VisibilityChoice(
+                            label: 'Pengikut',
+                            icon: Icons.people_outline,
+                            selected: _shareVisibility == 'followers',
+                            onTap: () =>
+                                setState(() => _shareVisibility = 'followers'),
+                          ),
+                          _VisibilityChoice(
+                            label: 'Publik',
+                            icon: Icons.public,
+                            selected: _shareVisibility == 'public',
+                            onTap: () =>
+                                setState(() => _shareVisibility = 'public'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
               const SizedBox(height: 20),
               PrimaryButton(label: 'Simpan', onPressed: _save),
               const SizedBox(height: 4),
@@ -330,6 +405,56 @@ class _Stat extends StatelessWidget {
             style: const TextStyle(fontSize: 11, color: AppColors.textGrey),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _VisibilityChoice extends StatelessWidget {
+  const _VisibilityChoice({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.primary
+              : AppColors.primary.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 15,
+              color: selected ? Colors.white : AppColors.primary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: selected ? Colors.white : AppColors.primary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

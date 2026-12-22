@@ -28,11 +28,16 @@ class HomeScreen extends StatelessWidget {
         ]),
         builder: (context, _) {
           final store = ProfileStore.instance;
+          final allActivities = ActivityRepository.instance.all;
           final done = store.weeklyDistanceKm;
           final target = store.weeklyTargetKm;
           final percent = target > 0 ? (done / target).clamp(0.0, 1.0) : 0.0;
-          final totalSec =
-              store.activities.fold(0, (sum, a) => sum + a.durationSec);
+          final totalSec = store.summaryDays.isNotEmpty
+              ? store.summaryDays.fold(0, (sum, d) => sum + d.durationSec)
+              : allActivities.fold(0, (sum, a) => sum + a.durationSec);
+          final weekActivitiesCount = store.summaryDays.isNotEmpty
+              ? store.summaryDays.fold(0, (sum, d) => sum + d.activities)
+              : allActivities.length;
 
           return Column(
             children: [
@@ -43,7 +48,7 @@ class HomeScreen extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const StrideLogo(label: 'Stride'),
+                        const StrideLogo(label: 'Kalcera'),
                         IconButton(
                           onPressed: () {
                             Navigator.of(context).push(
@@ -78,7 +83,7 @@ class HomeScreen extends StatelessWidget {
                       totalDistance:
                           done.toStringAsFixed(1).replaceAll('.', ','),
                       duration: Formatters.durationShort(totalSec),
-                      activityCount: '${store.activities.length}',
+                      activityCount: '$weekActivitiesCount',
                       targetPercent: percent,
                       targetKm: target.toStringAsFixed(0),
                     ),

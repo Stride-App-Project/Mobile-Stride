@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../../../core/services/api_service.dart';
+import '../../community/data/community_store.dart';
+import '../../profile/data/profile_store.dart';
 import '../domain/activity.dart';
 
 class ActivityRepository extends ChangeNotifier {
@@ -72,6 +74,11 @@ class ActivityRepository extends ChangeNotifier {
         final created = Activity.fromBackendJson(json);
         _items.add(created);
         notifyListeners();
+        await Future.wait([
+          ProfileStore.instance.fetchProfile(),
+          ProfileStore.instance.fetchSummary(),
+          CommunityStore.instance.fetchFeed(),
+        ]);
         return;
       } catch (e) {
         debugPrint('Failed to save to backend: $e');
@@ -94,8 +101,12 @@ class ActivityRepository extends ChangeNotifier {
           type: a.type,
           visibility: a.visibility,
         );
-        _items[i] = Activity.fromBackendJson(json);
+        final updated = Activity.fromBackendJson(json);
+        _items[i] = (updated.route.isEmpty && a.route.isNotEmpty)
+            ? updated.copyWith(route: a.route)
+            : updated;
         notifyListeners();
+        await CommunityStore.instance.fetchFeed();
         return;
       } catch (e) {
         debugPrint('Failed to update activity on backend: $e');
@@ -116,6 +127,20 @@ class ActivityRepository extends ChangeNotifier {
     }
 
     _items.removeWhere((e) => e.id == id);
+    notifyListeners();
+    if (ApiService.instance.authToken != null) {
+      await Future.wait([
+        ProfileStore.instance.fetchProfile(),
+        ProfileStore.instance.fetchSummary(),
+        CommunityStore.instance.fetchFeed(),
+      ]);
+    }
+  }
+
+  void reset() {
+    _items.clear();
+    isLoading = false;
+    errorMessage = null;
     notifyListeners();
   }
 }

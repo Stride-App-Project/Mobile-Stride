@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/utils/formatters.dart';
+import '../../activity/data/activity_repository.dart';
 import '../../activity/domain/activity.dart';
 import '../../profile/data/profile_store.dart';
 
@@ -99,6 +100,11 @@ class CommunityPost {
     this.isLiked = false,
     this.images = const [],
     this.visibility = 'followers',
+    this.startedAt,
+    this.distanceKm = 0,
+    this.durationSec = 0,
+    this.calories = 0,
+    this.isManual = false,
     this.imageBytes,
     this.caption,
   });
@@ -118,11 +124,28 @@ class CommunityPost {
   final List<ActivityComment> comments;
   final List<PostImageItem> images;
   final String visibility;
+  final DateTime? startedAt;
+  final double distanceKm;
+  final int durationSec;
+  final int calories;
+  final bool isManual;
   final Uint8List? imageBytes;
   final String? caption;
 
   bool get isPhotoPost => kind == 'post';
   String get uniqueKey => '$kind:$id';
+
+  Activity toActivity() => Activity(
+        id: id,
+        type: type,
+        title: title,
+        startedAt: startedAt ?? DateTime.now(),
+        distanceKm: distanceKm,
+        durationSec: durationSec,
+        calories: calories,
+        visibility: visibility,
+        isManual: isManual,
+      );
 }
 
 class LeaderboardEntry {
@@ -191,7 +214,7 @@ class CommunityStore extends ChangeNotifier {
         DateTime.tryParse(m['created_at']?.toString() ?? '')?.toLocal() ??
             DateTime.now();
     final userMap = (m['user'] as Map<String, dynamic>?) ?? {};
-    final user = CommunityUser.fromApi({...userMap, 'is_following': true});
+    final user = CommunityUser.fromApi(userMap);
     final rawImages = (m['images'] as List<dynamic>?) ?? const [];
     final images = rawImages
         .map((imgRaw) {
@@ -239,7 +262,7 @@ class CommunityStore extends ChangeNotifier {
         DateTime.tryParse(m['started_at']?.toString() ?? '')?.toLocal() ??
             DateTime.now();
     final userMap = (m['user'] as Map<String, dynamic>?) ?? {};
-    final user = CommunityUser.fromApi({...userMap, 'is_following': true});
+    final user = CommunityUser.fromApi(userMap);
     final cCount = (m['comment_count'] as num?)?.toInt() ?? 0;
 
     return CommunityPost(
@@ -258,6 +281,12 @@ class CommunityStore extends ChangeNotifier {
       commentCount: cCount,
       isLiked: m['liked_by_me'] == true,
       comments: [],
+      visibility: m['visibility']?.toString() ?? 'followers',
+      startedAt: started,
+      distanceKm: distKm,
+      durationSec: durSec,
+      calories: (m['calories'] as num?)?.toInt() ?? 0,
+      isManual: m['is_manual'] == true,
     );
   }
 
@@ -307,6 +336,26 @@ class CommunityStore extends ChangeNotifier {
     await _api.delete('/posts/${post.id}');
     posts.removeWhere((p) => p.isPhotoPost && p.id == post.id);
     notifyListeners();
+  }
+
+  Future<void> unshareActivityPost(CommunityPost post) async {
+    if (post.isPhotoPost) return;
+    await _api.put('/activities/${post.id}', body: {'visibility': 'private'});
+    posts.removeWhere((p) => !p.isPhotoPost && p.id == post.id);
+    notifyListeners();
+    await ActivityRepository.instance.fetchActivities();
+  }
+
+  Future<void> deleteActivityPost(CommunityPost post) async {
+    if (post.isPhotoPost) return;
+    await _api.delete('/activities/${post.id}');
+    posts.removeWhere((p) => !p.isPhotoPost && p.id == post.id);
+    notifyListeners();
+    await Future.wait([
+      ActivityRepository.instance.fetchActivities(),
+      ProfileStore.instance.fetchProfile(),
+      ProfileStore.instance.fetchSummary(),
+    ]);
   }
 
   Future<List<CommunityPost>> fetchUserPosts(

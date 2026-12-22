@@ -181,6 +181,7 @@ class ProfileStore extends ChangeNotifier {
 
   Future<void> updateWeeklyTarget(double targetKm) async {
     await updateProfile(weeklyTargetKm: targetKm);
+    await fetchSummary();
   }
 
   Future<void> fetchSummary({
@@ -198,9 +199,16 @@ class ProfileStore extends ChangeNotifier {
     caloriesAvailable = data['calories_available'] == true;
 
     final target = data['target'] as Map<String, dynamic>?;
+    final totals = data['totals'] as Map<String, dynamic>?;
     if (target != null) {
       targetDoneKm = (target['done_km'] as num?)?.toDouble() ?? 0;
       targetPercent = (target['percent'] as num?)?.toDouble() ?? 0;
+    } else if (period == 'week' && totals != null) {
+      targetDoneKm =
+          ((totals['distance_m'] as num?)?.toDouble() ?? 0) / 1000;
+      targetPercent = weeklyTargetKm > 0
+          ? ((targetDoneKm / weeklyTargetKm) * 100).clamp(0.0, 100.0)
+          : 0;
     }
 
     final rawDays = (data['days'] as List<dynamic>?) ?? const [];
@@ -226,6 +234,7 @@ class ProfileStore extends ChangeNotifier {
       startedAtLocal: activity.startedAt,
       distanceKm: activity.distanceKm,
       durationSec: activity.durationSec,
+      visibility: activity.visibility,
     );
   }
 
@@ -250,6 +259,7 @@ class ProfileStore extends ChangeNotifier {
       'visibility': visibility,
     });
     await fetchProfile();
+    await fetchSummary();
   }
 
   Future<void> updateActivity({
@@ -270,6 +280,7 @@ class ProfileStore extends ChangeNotifier {
     await _api.delete('/activities/$id');
     activities.removeWhere((a) => a.id == id);
     await fetchProfile();
+    await fetchSummary();
   }
 
   void reset() {

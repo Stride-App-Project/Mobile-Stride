@@ -164,6 +164,7 @@ class Activity {
     String? title,
     ActivityType? type,
     String? visibility,
+    List<LatLng>? route,
   }) =>
       Activity(
         id: id,
@@ -181,7 +182,7 @@ class Activity {
         elevation: elevation,
         bestPaceSec: bestPaceSec,
         mapVariant: mapVariant,
-        route: route,
+        route: route ?? this.route,
         visibility: visibility ?? this.visibility,
         isManual: isManual,
       );

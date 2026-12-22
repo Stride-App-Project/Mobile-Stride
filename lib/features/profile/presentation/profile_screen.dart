@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../activity/data/activity_repository.dart';
 import '../../activity/domain/activity.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/presentation/login_screen.dart';
@@ -79,6 +80,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (shouldLogout != true || !mounted) return;
 
     AuthRepository.instance.logout();
+    ActivityRepository.instance.reset();
     ProfileStore.instance.reset();
     CommunityStore.instance.reset();
 

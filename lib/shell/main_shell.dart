@@ -33,6 +33,7 @@ class _MainShellState extends State<MainShell> {
 
   void _refreshData() {
     ProfileStore.instance.refreshProfile();
+    ProfileStore.instance.fetchSummary();
     ActivityRepository.instance.fetchActivities();
     CommunityStore.instance.fetchFeed();
     CommunityStore.instance.fetchNotifications();

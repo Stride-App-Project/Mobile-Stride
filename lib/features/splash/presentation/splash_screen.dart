@@ -45,11 +45,11 @@ class _SplashScreenState extends State<SplashScreen> {
                       iconColor: Colors.white,
                       textColor: Colors.white,
                       fontSize: 40,
-                      label: 'Stride',
+                      label: 'Kalcera',
                     ),
                     SizedBox(height: 8),
                     Text(
-                      'Pace Your Day, Track Your Way',
+                      'Rekam langkahnya, rayakan eranya',
                       style: TextStyle(color: Colors.white, fontSize: 13),
                     ),
                   ],

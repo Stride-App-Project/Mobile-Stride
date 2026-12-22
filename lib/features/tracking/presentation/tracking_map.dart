@@ -60,6 +60,15 @@ List<Widget> _routeLayers(List<LatLng> route, {LatLng? end}) {
   ];
 }
 
+/// Transformasi perspektif 3D untuk widget peta (dipakai bersama Tracking, MapCard, dan Playback).
+Matrix4 buildMap3DTransform() {
+  return Matrix4.identity()
+    ..setEntry(3, 2, 0.0015)
+    ..rotateX(-0.55)
+    ..scaleByDouble(2.1, 2.1, 1.0, 1.0)
+    ..translateByDouble(0.0, -90.0, 0.0, 1.0);
+}
+
 class _Attribution extends StatelessWidget {
   const _Attribution({this.bottom = 6});
   final double bottom;
@@ -73,7 +82,7 @@ class _Attribution extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.75),
+            color: Colors.white.withValues(alpha: 0.75),
             borderRadius: BorderRadius.circular(4),
           ),
           child: Text(
@@ -132,11 +141,7 @@ class _TrackingMapState extends State<TrackingMap> {
         ClipRect(
           child: Transform(
             transform: widget.is3D
-                ? (Matrix4.identity()
-                    ..setEntry(3, 2, 0.0015)
-                    ..rotateX(-0.55)
-                    ..scale(2.1, 2.1, 1.0)
-..translate(0.0, -90.0, 0.0))
+                ? buildMap3DTransform()
                 : Matrix4.identity(),
             alignment: Alignment.center,
             child: FlutterMap(
@@ -212,34 +217,26 @@ class _MapCardState extends State<MapCard> {
                 fit: StackFit.expand,
                 children: [
                   ClipRect(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 250),
-                      child: Transform(
-                        key: ValueKey(_is3D),
-                        transform: _is3D
-                            ? (Matrix4.identity()
-                                ..setEntry(3, 2, 0.0015)
-                                ..rotateX(-0.55)
-                                ..scale(2.1, 2.1, 1.0)
-..translate(0.0, -90.0, 0.0))
-                            : Matrix4.identity(),
-                        alignment: Alignment.center,
-                        child: FlutterMap(
-                          options: MapOptions(
-                            initialCameraFit: CameraFit.coordinates(
-                              coordinates: route,
-                              padding: const EdgeInsets.all(36),
-                              maxZoom: 18,
-                            ),
-                            interactionOptions: const InteractionOptions(
-                              flags: InteractiveFlag.none,
-                            ),
+                    child: Transform(
+                      transform: _is3D
+                          ? buildMap3DTransform()
+                          : Matrix4.identity(),
+                      alignment: Alignment.center,
+                      child: FlutterMap(
+                        options: MapOptions(
+                          initialCameraFit: CameraFit.coordinates(
+                            coordinates: route,
+                            padding: const EdgeInsets.all(36),
+                            maxZoom: 18,
                           ),
-                          children: [
-                            _tiles(),
-                            ..._routeLayers(route, end: route.last),
-                          ],
+                          interactionOptions: const InteractionOptions(
+                            flags: InteractiveFlag.none,
+                          ),
                         ),
+                        children: [
+                          _tiles(),
+                          ..._routeLayers(route, end: route.last),
+                        ],
                       ),
                     ),
                   ),
@@ -263,7 +260,7 @@ class _MapCardState extends State<MapCard> {
                               decoration: BoxDecoration(
                                 color: _is3D
                                     ? AppColors.primary
-                                    : Colors.white.withOpacity(0.9),
+                                    : Colors.white.withValues(alpha: 0.9),
                                 borderRadius: BorderRadius.circular(14),
                                 boxShadow: const [
                                   BoxShadow(

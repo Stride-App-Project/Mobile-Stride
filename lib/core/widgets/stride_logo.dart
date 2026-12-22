@@ -8,7 +8,7 @@ class StrideLogo extends StatelessWidget {
     this.iconColor = AppColors.primary,
     this.textColor = AppColors.textDark,
     this.fontSize = 20,
-    this.label = 'Stryde',
+    this.label = 'Kalcera',
   });
 
   final Color iconColor;

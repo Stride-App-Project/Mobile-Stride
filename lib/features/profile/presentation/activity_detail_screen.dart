@@ -395,7 +395,7 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                           Align(
                             alignment: Alignment.bottomRight,
                             child: Text(
-                              '© JejakKu Map',
+                              '© Kalcera Map',
                               style: TextStyle(fontSize: 9, color: AppColors.textGrey),
                             ),
                           ),

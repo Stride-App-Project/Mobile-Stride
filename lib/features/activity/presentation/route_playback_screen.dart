@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import '../../../core/constants/map_config.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
+import '../../tracking/presentation/tracking_map.dart';
 import '../domain/activity.dart';
 
 class RoutePlaybackScreen extends StatefulWidget {
@@ -30,6 +31,7 @@ class _RoutePlaybackScreenState extends State<RoutePlaybackScreen> {
   double _speed = 1.0; // 1x, 2x, 4x, 8x
   bool _is3D = false; // Mode 2D vs 3D
   bool _followCamera = true;
+  bool _mapReady = false;
 
   late final List<LatLng> _route;
   late final List<double> _cumDistances;
@@ -82,7 +84,7 @@ class _RoutePlaybackScreenState extends State<RoutePlaybackScreen> {
 
     final targetD = progress * _cumDistances.last;
     int idx = 0;
-    while (idx < _cumDistances.length - 1 && _cumDistances[idx + 1] < targetD) {
+    while (idx < _cumDistances.length - 2 && _cumDistances[idx + 1] < targetD) {
       idx++;
     }
 
@@ -141,7 +143,7 @@ class _RoutePlaybackScreenState extends State<RoutePlaybackScreen> {
     setState(() => _isPlaying = true);
 
     // Durasi total pemutaran rute dipercepat (misal 12 detik penuh untuk 1x)
-    // agar animasi cepat & ringkas seperti Strava/Relive.
+    // agar animasi cepat & ringkas seperti Kalcera/Relive.
     const double baseAnimDurationSec = 12.0;
 
     // Update setiap 30ms (~33 fps)
@@ -158,7 +160,7 @@ class _RoutePlaybackScreenState extends State<RoutePlaybackScreen> {
       } else {
         setState(() => _progress = next);
         final current = _interpolate(_progress);
-        if (_followCamera) {
+        if (_followCamera && _mapReady) {
           _mapController.move(current.point, _mapController.camera.zoom);
         }
       }
@@ -173,17 +175,22 @@ class _RoutePlaybackScreenState extends State<RoutePlaybackScreen> {
   void _seek(double value) {
     setState(() => _progress = value.clamp(0.0, 1.0));
     final current = _interpolate(_progress);
-    if (_followCamera) {
+    if (_followCamera && _mapReady) {
       _mapController.move(current.point, _mapController.camera.zoom);
     }
   }
 
   void _cycleSpeed() {
     setState(() {
-      if (_speed == 1.0) _speed = 2.0;
-      else if (_speed == 2.0) _speed = 4.0;
-      else if (_speed == 4.0) _speed = 8.0;
-      else _speed = 1.0;
+      if (_speed == 1.0) {
+        _speed = 2.0;
+      } else if (_speed == 2.0) {
+        _speed = 4.0;
+      } else if (_speed == 4.0) {
+        _speed = 8.0;
+      } else {
+        _speed = 1.0;
+      }
     });
     if (_isPlaying) {
       _play(); // restart timer dengan kecepatan baru
@@ -193,7 +200,7 @@ class _RoutePlaybackScreenState extends State<RoutePlaybackScreen> {
   void _reset() {
     _pause();
     setState(() => _progress = 0.0);
-    if (_route.isNotEmpty) {
+    if (_route.isNotEmpty && _mapReady) {
       _mapController.move(_route.first, 17.0);
     }
   }
@@ -215,90 +222,85 @@ class _RoutePlaybackScreenState extends State<RoutePlaybackScreen> {
         children: [
           // Peta (dengan mode 2D / 3D perspective pitch)
           Positioned.fill(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300),
-              child: ClipRect(
-                key: ValueKey(_is3D),
-                child: Transform(
-                  transform: _is3D
-                      ? (Matrix4.identity()
-                    ..setEntry(3, 2, 0.0015)
-                    ..rotateX(-0.55)
-                    ..scale(2.1, 2.1, 1.0)
-                    ..translate(0.0, -90.0, 0.0))
-                      : Matrix4.identity(),
-                  alignment: Alignment.center,
-                  child: FlutterMap(
-                    mapController: _mapController,
-                    options: MapOptions(
-                      initialCenter: _route.isNotEmpty
-                          ? _route.first
-                          : MapConfig.defaultCenter,
-                      initialZoom: 17.0,
-                      interactionOptions: const InteractionOptions(
-                        flags: InteractiveFlag.all,
-                      ),
+            child: ClipRect(
+              child: Transform(
+                transform: _is3D
+                    ? buildMap3DTransform()
+                    : Matrix4.identity(),
+                alignment: Alignment.center,
+                child: FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: _route.isNotEmpty
+                        ? _route.first
+                        : MapConfig.defaultCenter,
+                    initialZoom: 17.0,
+                    interactionOptions: const InteractionOptions(
+                      flags: InteractiveFlag.all,
                     ),
-                    children: [
-                      TileLayer(
-                        urlTemplate: MapConfig.tileUrl,
-                        userAgentPackageName: MapConfig.userAgentPackage,
-                      ),
-                      // Rute belum dilewati (garis redup)
-                      if (_route.length >= 2)
-                        PolylineLayer(
-                          polylines: [
-                            Polyline(
-                              points: _route,
-                              strokeWidth: 5,
-                              color: AppColors.primary.withOpacity(0.35),
-                            ),
-                          ],
-                        ),
-                      // Rute sudah dilewati (garis tebal aktif)
-                      if (coveredRoute.length >= 2)
-                        PolylineLayer(
-                          polylines: [
-                            Polyline(
-                              points: coveredRoute,
-                              strokeWidth: 8,
-                              color: AppColors.primary,
-                              borderStrokeWidth: 2,
-                              borderColor: Colors.white,
-                            ),
-                          ],
-                        ),
-                      // Marker awal, akhir & runner bergerak
-                      MarkerLayer(
-                        markers: [
-                          if (_route.isNotEmpty)
-                            Marker(
-                              point: _route.first,
-                              width: 20,
-                              height: 20,
-                              child: _buildBadgeMarker('START', _green),
-                            ),
-                          if (_route.length >= 2)
-                            Marker(
-                              point: _route.last,
-                              width: 20,
-                              height: 20,
-                              child: _buildBadgeMarker('END', _red),
-                            ),
-                          // Marker posisi runner saat ini (lebih kecil & ramping)
-                          Marker(
-                            point: currentPos,
-                            width: 22,
-                            height: 22,
-                            child: Transform.rotate(
-                              angle: (heading * math.pi / 180),
-                              child: _buildRunnerMarker(),
-                            ),
+                    onMapReady: () {
+                      _mapReady = true;
+                    },
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate: MapConfig.tileUrl,
+                      userAgentPackageName: MapConfig.userAgentPackage,
+                    ),
+                    // Rute belum dilewati (garis redup)
+                    if (_route.length >= 2)
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(
+                            points: _route,
+                            strokeWidth: 5,
+                            color: AppColors.primary.withValues(alpha: 0.35),
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    // Rute sudah dilewati (garis tebal aktif)
+                    if (coveredRoute.length >= 2)
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(
+                            points: coveredRoute,
+                            strokeWidth: 8,
+                            color: AppColors.primary,
+                            borderStrokeWidth: 2,
+                            borderColor: Colors.white,
+                          ),
+                        ],
+                      ),
+                    // Marker awal, akhir & runner bergerak
+                    MarkerLayer(
+                      markers: [
+                        if (_route.isNotEmpty)
+                          Marker(
+                            point: _route.first,
+                            width: 20,
+                            height: 20,
+                            child: _buildBadgeMarker('START', _green),
+                          ),
+                        if (_route.length >= 2)
+                          Marker(
+                            point: _route.last,
+                            width: 20,
+                            height: 20,
+                            child: _buildBadgeMarker('END', _red),
+                          ),
+                        // Marker posisi runner saat ini
+                        Marker(
+                          point: currentPos,
+                          width: 26,
+                          height: 26,
+                          child: Transform.rotate(
+                            angle: heading * math.pi / 180,
+                            child: _buildRunnerMarker(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -324,7 +326,7 @@ class _RoutePlaybackScreenState extends State<RoutePlaybackScreen> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 8),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.92),
+                          color: Colors.white.withValues(alpha: 0.92),
                           borderRadius: BorderRadius.circular(20),
                           boxShadow: const [
                             BoxShadow(
@@ -382,7 +384,7 @@ class _RoutePlaybackScreenState extends State<RoutePlaybackScreen> {
                   color: _followCamera ? AppColors.primary : AppColors.textDark,
                   onTap: () {
                     setState(() => _followCamera = !_followCamera);
-                    if (_followCamera) {
+                    if (_followCamera && _mapReady) {
                       _mapController.move(currentPos, 17.0);
                     }
                   },
@@ -391,7 +393,9 @@ class _RoutePlaybackScreenState extends State<RoutePlaybackScreen> {
                 _CircleButton(
                   icon: Icons.center_focus_strong,
                   onTap: () {
-                    _mapController.move(currentPos, 17.0);
+                    if (_mapReady) {
+                      _mapController.move(currentPos, 17.0);
+                    }
                   },
                 ),
               ],
@@ -441,20 +445,17 @@ class _RoutePlaybackScreenState extends State<RoutePlaybackScreen> {
         border: Border.all(color: Colors.white, width: 3),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.6),
+            color: AppColors.primary.withValues(alpha: 0.6),
             blurRadius: 10,
             spreadRadius: 3,
           ),
         ],
       ),
-      child: Center(
-        child: Container(
-          width: 7,
-          height: 7,
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-          ),
+      child: const Center(
+        child: Icon(
+          Icons.navigation,
+          size: 14,
+          color: Colors.white,
         ),
       ),
     );
@@ -466,7 +467,7 @@ class _RoutePlaybackScreenState extends State<RoutePlaybackScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.96),
+        color: Colors.white.withValues(alpha: 0.96),
         borderRadius: BorderRadius.circular(24),
         boxShadow: const [
           BoxShadow(
@@ -580,7 +581,9 @@ class _RoutePlaybackScreenState extends State<RoutePlaybackScreen> {
                 padding:
                 const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: _is3D ? AppColors.primary.withOpacity(0.12) : AppColors.background,
+                  color: _is3D
+                      ? AppColors.primary.withValues(alpha: 0.12)
+                      : AppColors.background,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(

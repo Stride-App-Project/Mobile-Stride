@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../activity/presentation/activity_detail_screen.dart';
 import '../data/community_store.dart';
 import 'comments_screen.dart';
 import 'create_post_screen.dart';
@@ -9,6 +10,7 @@ import 'notifications_screen.dart';
 import 'route_recommendation_screen.dart';
 import 'search_friends_screen.dart';
 import 'segment_screen.dart';
+import 'share_activity_screen.dart';
 import 'smartwatch_screen.dart';
 
 class CommunityScreen extends StatefulWidget {
@@ -48,15 +50,113 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _openCreatePostSheet() async {
-    final created = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(builder: (_) => const CreatePostScreen()),
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Bagikan ke komunitas',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.add_a_photo_outlined,
+                      color: AppColors.primary, size: 20),
+                ),
+                title: const Text(
+                  'Post foto',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+                subtitle: const Text(
+                  'Unggah 1–4 foto momen olahragamu',
+                  style: TextStyle(fontSize: 12, color: AppColors.textGrey),
+                ),
+                onTap: () => Navigator.pop(ctx, 'photo'),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.directions_run,
+                      color: AppColors.primary, size: 20),
+                ),
+                title: const Text(
+                  'Post aktivitas',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+                subtitle: const Text(
+                  'Pilih aktivitas yang sudah tercatat untuk dibagikan',
+                  style: TextStyle(fontSize: 12, color: AppColors.textGrey),
+                ),
+                onTap: () => Navigator.pop(ctx, 'activity'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
-    if (created == true && mounted) {
-      if (_selectedKind == 'activity') {
-        setState(() => _selectedKind = null);
+
+    if (!mounted || choice == null) return;
+
+    if (choice == 'photo') {
+      final created = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(builder: (_) => const CreatePostScreen()),
+      );
+      if (created == true && mounted) {
+        if (_selectedKind == 'activity') {
+          setState(() => _selectedKind = null);
+        }
+        await _loadFeed();
       }
-      await _loadFeed();
+    } else if (choice == 'activity') {
+      final shared = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(builder: (_) => const ShareActivityScreen()),
+      );
+      if (shared == true && mounted) {
+        if (_selectedKind == 'post') {
+          setState(() => _selectedKind = null);
+        }
+        await _loadFeed();
+      }
     }
   }
 
@@ -91,6 +191,79 @@ class _CommunityScreenState extends State<CommunityScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Gagal menghapus postingan: $e')),
+      );
+    }
+  }
+
+  Future<void> _confirmUnshareActivity(CommunityPost post) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Tarik dari komunitas?'),
+        content: const Text(
+          'Aktivitas ini akan dihapus dari feed komunitas, tetapi tetap tersimpan di riwayat pribadimu.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Tarik'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+
+    try {
+      await _store.unshareActivityPost(post);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aktivitas ditarik dari komunitas.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menarik aktivitas: $e')),
+      );
+    }
+  }
+
+  Future<void> _confirmDeleteActivity(CommunityPost post) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus aktivitas?'),
+        content: const Text(
+          'Aktivitas ini akan dihapus permanen dari komunitas dan riwayatmu.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+
+    try {
+      await _store.deleteActivityPost(post);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aktivitas berhasil dihapus.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menghapus aktivitas: $e')),
       );
     }
   }
@@ -317,8 +490,27 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           ),
                         );
                       },
+                      onOpenActivity: !post.isPhotoPost
+                          ? () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => ActivityDetailScreen(
+                                    activity: post.toActivity(),
+                                    isReadOnly: !post.user.isSelf,
+                                  ),
+                                ),
+                              );
+                            }
+                          : null,
                       onDelete: post.isPhotoPost && post.user.isSelf
                           ? () => _confirmDeletePost(post)
+                          : null,
+                      onUnshareActivity: !post.isPhotoPost && post.user.isSelf
+                          ? () => _confirmUnshareActivity(post)
+                          : null,
+                      onDeleteActivity: !post.isPhotoPost && post.user.isSelf
+                          ? () => _confirmDeleteActivity(post)
                           : null,
                     ),
                     const SizedBox(height: 14),
@@ -417,14 +609,20 @@ class _PostCard extends StatelessWidget {
     required this.onTapProfile,
     required this.onToggleLike,
     required this.onOpenComments,
+    this.onOpenActivity,
     this.onDelete,
+    this.onUnshareActivity,
+    this.onDeleteActivity,
   });
 
   final CommunityPost post;
   final VoidCallback onTapProfile;
   final VoidCallback onToggleLike;
   final VoidCallback onOpenComments;
+  final VoidCallback? onOpenActivity;
   final VoidCallback? onDelete;
+  final VoidCallback? onUnshareActivity;
+  final VoidCallback? onDeleteActivity;
 
   @override
   Widget build(BuildContext context) {
@@ -483,16 +681,37 @@ class _PostCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        post.metaLabel,
-                        style: const TextStyle(
-                            fontSize: 11, color: AppColors.textGrey),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              post.metaLabel,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 11, color: AppColors.textGrey),
+                            ),
+                          ),
+                          if (post.isPhotoPost) ...[
+                            const SizedBox(width: 5),
+                            Icon(
+                              switch (post.visibility) {
+                                'public' => Icons.public,
+                                'private' => Icons.lock_outline,
+                                _ => Icons.people_outline,
+                              },
+                              size: 12,
+                              color: AppColors.hint,
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   ),
                 ),
               ),
-              if (onDelete != null)
+              if (onDelete != null ||
+                  onUnshareActivity != null ||
+                  onDeleteActivity != null)
                 PopupMenuButton<String>(
                   icon: const Icon(
                     Icons.more_horiz,
@@ -500,28 +719,55 @@ class _PostCard extends StatelessWidget {
                     color: AppColors.textGrey,
                   ),
                   onSelected: (value) {
-                    if (value == 'delete') onDelete!();
+                    if (value == 'delete') onDelete?.call();
+                    if (value == 'unshare') onUnshareActivity?.call();
+                    if (value == 'delete_activity') onDeleteActivity?.call();
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(Icons.delete_outline,
-                              size: 18, color: Colors.red),
-                          SizedBox(width: 8),
-                          Text(
-                            'Hapus postingan',
-                            style: TextStyle(color: Colors.red),
-                          ),
-                        ],
+                  itemBuilder: (_) => [
+                    if (onDelete != null)
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            Icon(Icons.delete_outline,
+                                size: 18, color: Colors.red),
+                            SizedBox(width: 8),
+                            Text(
+                              'Hapus postingan',
+                              style: TextStyle(color: Colors.red),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                    if (onUnshareActivity != null)
+                      const PopupMenuItem(
+                        value: 'unshare',
+                        child: Row(
+                          children: [
+                            Icon(Icons.visibility_off_outlined,
+                                size: 18, color: AppColors.textDark),
+                            SizedBox(width: 8),
+                            Text('Tarik dari komunitas'),
+                          ],
+                        ),
+                      ),
+                    if (onDeleteActivity != null)
+                      const PopupMenuItem(
+                        value: 'delete_activity',
+                        child: Row(
+                          children: [
+                            Icon(Icons.delete_outline,
+                                size: 18, color: Colors.red),
+                            SizedBox(width: 8),
+                            Text(
+                              'Hapus aktivitas',
+                              style: TextStyle(color: Colors.red),
+                            ),
+                          ],
+                        ),
+                      ),
                   ],
-                )
-              else
-                const Icon(Icons.more_horiz,
-                    size: 18, color: AppColors.textGrey),
+                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -550,55 +796,95 @@ class _PostCard extends StatelessWidget {
               ),
             ],
           ] else ...[
-            Text(
-              post.title,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textDark,
-              ),
-            ),
-            if (post.caption != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                post.caption!,
-                style:
-                    const TextStyle(fontSize: 12, color: AppColors.textGrey),
-              ),
-            ],
-            const SizedBox(height: 10),
-            Container(
-              height: 125,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE9ECE8),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: CustomPaint(
-                  painter: _FeedRoutePainter(),
-                  child: const Align(
-                    alignment: Alignment.bottomRight,
-                    child: Padding(
-                      padding: EdgeInsets.all(8),
-                      child: Text(
-                        '© OpenStreetMap',
-                        style:
-                            TextStyle(fontSize: 9, color: AppColors.textGrey),
+            InkWell(
+              onTap: onOpenActivity,
+              borderRadius: BorderRadius.circular(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    post.title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                  if (post.caption != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      post.caption!,
+                      style: const TextStyle(
+                          fontSize: 12, color: AppColors.textGrey),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Container(
+                    height: 125,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE9ECE8),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CustomPaint(painter: _FeedRoutePainter()),
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.92),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.play_circle_outline,
+                                      size: 13, color: AppColors.primary),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Detail & Putar Rute',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const Align(
+                            alignment: Alignment.bottomRight,
+                            child: Padding(
+                              padding: EdgeInsets.all(8),
+                              child: Text(
+                                '© OpenStreetMap',
+                                style: TextStyle(
+                                    fontSize: 9, color: AppColors.textGrey),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _PostStat(value: post.distance, label: 'Jarak'),
+                      _PostStat(value: post.duration, label: 'Durasi'),
+                      _PostStat(value: post.pace, label: 'Menit/km'),
+                    ],
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                _PostStat(value: post.distance, label: 'Jarak'),
-                _PostStat(value: post.duration, label: 'Durasi'),
-                _PostStat(value: post.pace, label: 'Menit/km'),
-              ],
             ),
           ],
           const Padding(
@@ -679,6 +965,17 @@ class _PostImageCarousel extends StatefulWidget {
 class _PostImageCarouselState extends State<_PostImageCarousel> {
   int _index = 0;
 
+  void _openFullScreen(int initialIndex) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _FullScreenPhotoViewer(
+          images: widget.images,
+          initialIndex: initialIndex,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final total = widget.images.length;
@@ -693,12 +990,17 @@ class _PostImageCarouselState extends State<_PostImageCarousel> {
                 height: 260,
                 width: double.infinity,
                 child: total == 1
-                    ? _NetworkPostImage(url: widget.images.first.url)
+                    ? GestureDetector(
+                        onTap: () => _openFullScreen(0),
+                        child: _NetworkPostImage(url: widget.images.first.url),
+                      )
                     : PageView.builder(
                         itemCount: total,
                         onPageChanged: (i) => setState(() => _index = i),
-                        itemBuilder: (_, i) =>
-                            _NetworkPostImage(url: widget.images[i].url),
+                        itemBuilder: (_, i) => GestureDetector(
+                          onTap: () => _openFullScreen(i),
+                          child: _NetworkPostImage(url: widget.images[i].url),
+                        ),
                       ),
               ),
             ),
@@ -746,6 +1048,107 @@ class _PostImageCarouselState extends State<_PostImageCarousel> {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _FullScreenPhotoViewer extends StatefulWidget {
+  const _FullScreenPhotoViewer({
+    required this.images,
+    required this.initialIndex,
+  });
+
+  final List<PostImageItem> images;
+  final int initialIndex;
+
+  @override
+  State<_FullScreenPhotoViewer> createState() => _FullScreenPhotoViewerState();
+}
+
+class _FullScreenPhotoViewerState extends State<_FullScreenPhotoViewer> {
+  late final PageController _controller;
+  late int _index;
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.initialIndex;
+    _controller = PageController(initialPage: widget.initialIndex);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.images.length;
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          PageView.builder(
+            controller: _controller,
+            itemCount: total,
+            onPageChanged: (i) => setState(() => _index = i),
+            itemBuilder: (_, i) => InteractiveViewer(
+              minScale: 1.0,
+              maxScale: 4.0,
+              child: Center(
+                child: Image.network(
+                  widget.images[i].url,
+                  fit: BoxFit.contain,
+                  loadingBuilder: (context, child, progress) {
+                    if (progress == null) return child;
+                    return const Center(
+                      child: CircularProgressIndicator(color: Colors.white),
+                    );
+                  },
+                  errorBuilder: (_, _, _) => const Icon(
+                    Icons.broken_image_outlined,
+                    color: Colors.white54,
+                    size: 48,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white, size: 26),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                  if (total > 1)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        '${_index + 1}/$total',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

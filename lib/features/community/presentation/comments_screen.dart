@@ -15,6 +15,26 @@ class CommentsScreen extends StatefulWidget {
 class _CommentsScreenState extends State<CommentsScreen> {
   final _store = CommunityStore.instance;
   final _commentCtrl = TextEditingController();
+  bool _isLoading = true;
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadComments();
+  }
+
+  Future<void> _loadComments() async {
+    try {
+      await _store.fetchComments(widget.post);
+    } catch (_) {
+      // Biarkan UI menampilkan list kosong / komentar yang ada jika gagal
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -22,11 +42,27 @@ class _CommentsScreenState extends State<CommentsScreen> {
     super.dispose();
   }
 
-  void _submitComment() {
-    if (_commentCtrl.text.trim().isEmpty) return;
-    _store.addComment(widget.post, _commentCtrl.text);
+  Future<void> _submitComment() async {
+    final text = _commentCtrl.text.trim();
+    if (text.isEmpty || _isSubmitting) return;
+
+    setState(() => _isSubmitting = true);
     _commentCtrl.clear();
     FocusScope.of(context).unfocus();
+
+    try {
+      await _store.addComment(widget.post, text);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal mengirim komentar: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
   }
 
   @override
@@ -63,75 +99,100 @@ class _CommentsScreenState extends State<CommentsScreen> {
           body: Column(
             children: [
               Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                  children: [
-                    // Kartu ringkasan aktivitas di atas
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.border),
+                child: RefreshIndicator(
+                  onRefresh: _loadComments,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                    children: [
+                      // Kartu ringkasan aktivitas di atas
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE9ECE8),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.route_outlined,
+                                color: AppColors.primary,
+                                size: 24,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    widget.post.title,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textDark,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '${widget.post.user.name} · ${widget.post.distance}',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.textGrey,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE9ECE8),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.route_outlined,
-                              color: AppColors.primary,
-                              size: 24,
+                      const SizedBox(height: 18),
+                      Text(
+                        '${comments.length} komentar',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (_isLoading && comments.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 32),
+                          child: Center(
+                            child: CircularProgressIndicator(),
+                          ),
+                        )
+                      else if (comments.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 32),
+                          child: Center(
+                            child: Text(
+                              'Belum ada komentar. Jadilah yang pertama!',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textGrey,
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  widget.post.title,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.textDark,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  '${widget.post.user.name} · ${widget.post.distance}',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.textGrey,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                        )
+                      else
+                        for (int i = 0; i < comments.length; i++) ...[
+                          _CommentTile(comment: comments[i]),
+                          if (i < comments.length - 1)
+                            const Divider(height: 22, color: AppColors.border),
                         ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Text(
-                      '${comments.length} komentar',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textDark,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    for (int i = 0; i < comments.length; i++) ...[
-                      _CommentTile(comment: comments[i]),
-                      if (i < comments.length - 1)
-                        const Divider(height: 22, color: AppColors.border),
                     ],
-                  ],
+                  ),
                 ),
               ),
               // Input komentar di bagian bawah
@@ -147,7 +208,8 @@ class _CommentsScreenState extends State<CommentsScreen> {
                     children: [
                       CircleAvatar(
                         radius: 17,
-                        backgroundColor: AppColors.primary.withValues(alpha: 0.15),
+                        backgroundColor:
+                        AppColors.primary.withValues(alpha: 0.15),
                         child: Text(
                           myInitial,
                           style: const TextStyle(
@@ -171,26 +233,40 @@ class _CommentsScreenState extends State<CommentsScreen> {
                             onSubmitted: (_) => _submitComment(),
                             decoration: const InputDecoration(
                               hintText: 'Tulis komentar...',
-                              hintStyle: TextStyle(fontSize: 13, color: AppColors.hint),
+                              hintStyle: TextStyle(
+                                fontSize: 13,
+                                color: AppColors.hint,
+                              ),
                               border: InputBorder.none,
                               isDense: true,
-                              contentPadding: EdgeInsets.symmetric(vertical: 11),
+                              contentPadding:
+                              EdgeInsets.symmetric(vertical: 11),
                             ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       InkWell(
-                        onTap: _submitComment,
+                        onTap: _isSubmitting ? null : _submitComment,
                         borderRadius: BorderRadius.circular(20),
                         child: Container(
                           width: 40,
                           height: 40,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
+                          decoration: BoxDecoration(
+                            color: _isSubmitting
+                                ? AppColors.primary.withValues(alpha: 0.5)
+                                : AppColors.primary,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
+                          child: _isSubmitting
+                              ? const Padding(
+                            padding: EdgeInsets.all(11),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                              : const Icon(
                             Icons.send_rounded,
                             color: Colors.white,
                             size: 18,

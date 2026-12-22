@@ -120,6 +120,7 @@ class LeaderboardEntry {
 class AppNotificationItem {
   AppNotificationItem({
     this.id,
+    this.actorId,
     required this.title,
     required this.subtitle,
     required this.timeLabel,
@@ -129,6 +130,7 @@ class AppNotificationItem {
   });
 
   final int? id;
+  final String? actorId;
   final String title;
   final String subtitle;
   final String timeLabel;
@@ -276,6 +278,34 @@ class CommunityStore extends ChangeNotifier {
     return CommunityUser.fromApi(data);
   }
 
+  Future<List<CommunityUser>> fetchFollowers(
+      String userId, {
+        int page = 1,
+        int limit = 20,
+      }) async {
+    final data = await _api.get(
+      '/users/$userId/followers',
+      query: {'page': '$page', 'limit': '$limit'},
+    ) as List<dynamic>;
+    return data
+        .map((e) => CommunityUser.fromApi(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<CommunityUser>> fetchFollowing(
+      String userId, {
+        int page = 1,
+        int limit = 20,
+      }) async {
+    final data = await _api.get(
+      '/users/$userId/following',
+      query: {'page': '$page', 'limit': '$limit'},
+    ) as List<dynamic>;
+    return data
+        .map((e) => CommunityUser.fromApi(e as Map<String, dynamic>))
+        .toList();
+  }
+
   Future<void> toggleFollow(CommunityUser user) async {
     if (user.isSelf) return;
     if (user.isFollowing) {
@@ -283,12 +313,20 @@ class CommunityStore extends ChangeNotifier {
       user.isFollowing = false;
       user.followers = (user.followers - 1).clamp(0, 1 << 30);
     } else {
-      final res = await _api.post('/users/${user.id}/follow')
-      as Map<String, dynamic>;
+      final res =
+      await _api.post('/users/${user.id}/follow') as Map<String, dynamic>;
       user.isFollowing = res['is_following'] == true;
       user.followers += 1;
     }
     notifyListeners();
+
+    // Sinkronkan ulang angka pengikut & status follow langsung dari server
+    try {
+      final fresh = await fetchUserProfile(user.id);
+      user.followers = fresh.followers;
+      user.isFollowing = fresh.isFollowing;
+      notifyListeners();
+    } catch (_) {}
   }
 
   Future<void> fetchLeaderboard({
@@ -337,8 +375,9 @@ class CommunityStore extends ChangeNotifier {
     notifications = data.map((raw) {
       final m = raw as Map<String, dynamic>;
       final type = m['type']?.toString() ?? 'info';
-      final actor = (m['actor'] as Map<String, dynamic>?)?['name']?.toString() ??
-          'Seseorang';
+      final actorMap = (m['actor'] as Map<String, dynamic>?) ?? {};
+      final actor = actorMap['name']?.toString() ?? 'Seseorang';
+      final actorId = actorMap['id']?.toString();
       final actTitle = m['activity_title']?.toString() ?? '';
       final preview = m['preview']?.toString() ?? '';
       final created =
@@ -356,6 +395,7 @@ class CommunityStore extends ChangeNotifier {
 
       return AppNotificationItem(
         id: (m['id'] as num?)?.toInt(),
+        actorId: actorId,
         title: title,
         subtitle: subtitle,
         timeLabel: created != null ? Formatters.relativeDate(created) : '',
@@ -418,6 +458,16 @@ class CommunityStore extends ChangeNotifier {
         caption: caption.trim().isEmpty ? null : caption.trim(),
       ),
     );
+    notifyListeners();
+  }
+
+  void reset() {
+    users = [];
+    posts = [];
+    leaderboard = [];
+    myLeaderboardEntry = null;
+    notifications = [];
+    _remoteUnreadCount = 0;
     notifyListeners();
   }
 }

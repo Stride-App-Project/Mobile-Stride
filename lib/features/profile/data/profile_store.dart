@@ -29,6 +29,7 @@ class ProfileStore extends ChangeNotifier {
   String? _customName;
   String? _customEmail;
   String photoUrl = '';
+  Uint8List? localPhotoBytes;
   double weightKg = 60;
   double heightCm = 165;
   double weeklyTargetKm = 20;
@@ -36,6 +37,8 @@ class ProfileStore extends ChangeNotifier {
   double totalDistanceKm = 0;
   int totalDurationSec = 0;
   int totalActivities = 0;
+  int followersCount = 0;
+  int followingCount = 0;
   final List<Activity> activities = [];
 
   bool caloriesAvailable = false;
@@ -50,19 +53,18 @@ class ProfileStore extends ChangeNotifier {
     if (_customName != null && _customName!.trim().isNotEmpty) {
       return _customName!.trim();
     }
-    return AuthRepository.instance.currentUser?.name ?? 'Rina Putri';
+    return AuthRepository.instance.currentUser?.name ?? 'Pengguna';
   }
 
   String get email {
     if (_customEmail != null && _customEmail!.trim().isNotEmpty) {
       return _customEmail!.trim();
     }
-    return AuthRepository.instance.currentUser?.email ?? 'rina.putri@gmail.com';
+    return AuthRepository.instance.currentUser?.email ?? '';
   }
 
   String get joinedLabel => 'Bergabung sejak Oktober 2026';
 
-  // Kompatibilitas dengan UI Profil & Leaderboard
   double get weeklyDistanceKm => targetDoneKm;
 
   String get formattedTotalDistance =>
@@ -80,6 +82,11 @@ class ProfileStore extends ChangeNotifier {
     _ => ActivityType.lari,
   };
 
+  void setLocalPhoto(Uint8List? bytes) {
+    localPhotoBytes = bytes;
+    notifyListeners();
+  }
+
   Future<void> fetchProfile() async {
     isLoading = true;
     errorMessage = null;
@@ -96,9 +103,20 @@ class ProfileStore extends ChangeNotifier {
 
       final totals = data['totals'] as Map<String, dynamic>?;
       if (totals != null) {
-        totalDistanceKm = ((totals['distance_m'] as num?)?.toDouble() ?? 0) / 1000;
+        totalDistanceKm =
+            ((totals['distance_m'] as num?)?.toDouble() ?? 0) / 1000;
         totalDurationSec = (totals['duration_s'] as num?)?.toInt() ?? 0;
         totalActivities = (totals['activities'] as num?)?.toInt() ?? 0;
+      }
+
+      if (userId != null) {
+        try {
+          final u = await _api.get('/users/$userId') as Map<String, dynamic>;
+          followersCount = (u['followers_count'] as num?)?.toInt() ?? 0;
+          followingCount = (u['following_count'] as num?)?.toInt() ?? 0;
+        } catch (_) {
+          // Biarkan 0 jika endpoint user detail belum tersedia
+        }
       }
     } catch (e) {
       errorMessage = e.toString();
@@ -232,5 +250,29 @@ class ProfileStore extends ChangeNotifier {
     await _api.delete('/activities/$id');
     activities.removeWhere((a) => a.id == id);
     await fetchProfile();
+  }
+
+  void reset() {
+    userId = null;
+    _customName = null;
+    _customEmail = null;
+    photoUrl = '';
+    localPhotoBytes = null;
+    weightKg = 60;
+    heightCm = 165;
+    weeklyTargetKm = 20;
+    totalDistanceKm = 0;
+    totalDurationSec = 0;
+    totalActivities = 0;
+    followersCount = 0;
+    followingCount = 0;
+    activities.clear();
+    caloriesAvailable = false;
+    targetDoneKm = 0;
+    targetPercent = 0;
+    summaryDays = [];
+    isLoading = false;
+    errorMessage = null;
+    notifyListeners();
   }
 }

@@ -19,6 +19,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final TextEditingController _heightCtrl;
 
   Uint8List? _pickedImageBytes;
+  String _pickedFileName = 'photo.jpg';
+  bool _hasNewPickedPhoto = false;
 
   @override
   void initState() {
@@ -46,13 +48,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       if (file == null) return;
       final bytes = await file.readAsBytes();
       if (!mounted) return;
-      setState(() => _pickedImageBytes = bytes);
+      setState(() {
+        _pickedImageBytes = bytes;
+        _pickedFileName = file.name.isNotEmpty ? file.name : 'photo.jpg';
+        _hasNewPickedPhoto = true;
+      });
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Foto dipilih (preview lokal; upload foto ke server belum tersedia).',
-          ),
+          content: Text('Foto profil berhasil dipilih.'),
         ),
       );
     } catch (e) {
@@ -63,11 +67,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
+  bool _isSaving = false;
+
   Future<void> _save() async {
+    if (_isSaving) return;
+
     final name = _nameCtrl.text.trim();
-    if (name.isEmpty) {
+    if (name.length < 2) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nama lengkap tidak boleh kosong.')),
+        const SnackBar(content: Text('Nama lengkap minimal 2 karakter.')),
       );
       return;
     }
@@ -76,16 +84,38 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final height =
         double.tryParse(_heightCtrl.text.replaceAll(',', '.')) ?? _store.heightCm;
 
-    if (_pickedImageBytes != null) {
-      _store.setLocalPhoto(_pickedImageBytes);
-    }
-    await _store.updateProfile(name: name, weight: weight, height: height);
+    setState(() => _isSaving = true);
 
-    if (!mounted) return;
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Perubahan profil berhasil disimpan.')),
-    );
+    try {
+      await _store.updateProfile(
+        name: name,
+        weight: weight,
+        height: height,
+      );
+
+      if (_hasNewPickedPhoto && _pickedImageBytes != null) {
+        await _store.uploadPhoto(
+          _pickedImageBytes!,
+          filename: _pickedFileName,
+        );
+        _hasNewPickedPhoto = false;
+      }
+
+      if (!mounted) return;
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Perubahan profil berhasil disimpan.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menyimpan profil: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
   }
 
   @override
@@ -93,13 +123,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final initial = _store.displayName.isNotEmpty
         ? _store.displayName[0].toUpperCase()
         : 'R';
-    final hasRemotePhoto = _store.photoUrl.trim().isNotEmpty;
+    final remotePhoto = _store.photoUrl.trim();
+    final hasRemotePhoto = remotePhoto.startsWith('http://') ||
+        remotePhoto.startsWith('https://');
 
     ImageProvider? avatarImage;
     if (_pickedImageBytes != null) {
       avatarImage = MemoryImage(_pickedImageBytes!);
     } else if (hasRemotePhoto) {
-      avatarImage = NetworkImage(_store.photoUrl);
+      avatarImage = NetworkImage(remotePhoto);
     }
 
     return Scaffold(
@@ -144,6 +176,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                   backgroundColor:
                                   AppColors.primary.withValues(alpha: 0.15),
                                   backgroundImage: avatarImage,
+                                  onBackgroundImageError: avatarImage == null
+                                      ? null
+                                      : (error, stackTrace) {
+                                          debugPrint(
+                                            'Gagal memuat foto profil (${_store.photoUrl}): $error',
+                                          );
+                                        },
                                   child: avatarImage != null
                                       ? null
                                       : Text(
@@ -302,7 +341,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     width: double.infinity,
                     height: 50,
                     child: ElevatedButton(
-                      onPressed: _save,
+                      onPressed: _isSaving ? null : _save,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primary,
                         foregroundColor: Colors.white,
@@ -311,10 +350,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      child: const Text(
-                        'Simpan Perubahan',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                      ),
+                      child: _isSaving
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Text(
+                              'Simpan Perubahan',
+                              style: TextStyle(
+                                  fontSize: 15, fontWeight: FontWeight.w700),
+                            ),
                     ),
                   ),
                   const SizedBox(height: 10),

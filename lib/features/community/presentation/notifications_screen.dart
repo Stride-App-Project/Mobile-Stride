@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../data/community_store.dart';
+import 'comments_screen.dart';
 import 'friend_profile_screen.dart';
 
 class NotificationsScreen extends StatefulWidget {
@@ -36,6 +37,25 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       try {
         await store.markAllNotificationsRead(ids: [item.id!]);
       } catch (_) {}
+    }
+
+    if (item.postId != null && item.postId!.isNotEmpty) {
+      try {
+        final post = await store.fetchPostById(item.postId!);
+        if (!mounted) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => CommentsScreen(post: post),
+          ),
+        );
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal membuka postingan.')),
+        );
+      }
+      return;
     }
 
     if (item.iconType == 'follow' &&
@@ -106,36 +126,36 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               child: _isLoading && items.isEmpty
                   ? const Center(child: CircularProgressIndicator())
                   : items.isEmpty
-                  ? ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(24),
-                children: const [
-                  SizedBox(height: 80),
-                  Center(
-                    child: Text(
-                      'Belum ada notifikasi.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textGrey,
-                      ),
-                    ),
-                  ),
-                ],
-              )
-                  : ListView.separated(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                itemCount: items.length,
-                separatorBuilder: (_, __) =>
-                const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  return _NotificationTile(
-                    item: item,
-                    onTap: () => _handleTapNotification(item),
-                  );
-                },
-              ),
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(24),
+                          children: const [
+                            SizedBox(height: 80),
+                            Center(
+                              child: Text(
+                                'Belum ada notifikasi.',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textGrey,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                          itemCount: items.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final item = items[index];
+                            return _NotificationTile(
+                              item: item,
+                              onTap: () => _handleTapNotification(item),
+                            );
+                          },
+                        ),
             ),
           ),
         );
@@ -154,15 +174,19 @@ class _NotificationTile extends StatelessWidget {
   final VoidCallback onTap;
 
   IconData _resolveIcon() => switch (item.iconType) {
-    'like' => Icons.favorite,
-    'comment' => Icons.chat_bubble,
-    'follow' => Icons.person_add,
-    'target' => Icons.flag_outlined,
-    _ => Icons.notifications_none,
-  };
+        'like' => Icons.favorite,
+        'comment' => Icons.chat_bubble,
+        'follow' => Icons.person_add,
+        'target' => Icons.flag_outlined,
+        _ => Icons.notifications_none,
+      };
 
   @override
   Widget build(BuildContext context) {
+    final thumbUrl = item.postImageUrl.trim();
+    final hasThumb =
+        thumbUrl.startsWith('http://') || thumbUrl.startsWith('https://');
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
@@ -221,6 +245,19 @@ class _NotificationTile extends StatelessWidget {
                 ],
               ),
             ),
+            if (hasThumb) ...[
+              const SizedBox(width: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(
+                  thumbUrl,
+                  width: 44,
+                  height: 44,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+            ],
             if (item.isUnread)
               Container(
                 width: 7,

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../activity/domain/activity.dart';
@@ -97,8 +98,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final initial = name.isNotEmpty ? name[0].toUpperCase() : 'R';
         final weeklyDone = store.weeklyDistanceKm.toStringAsFixed(0);
         final weeklyTarget = store.weeklyTargetKm.toStringAsFixed(0);
-        final hasPhoto = store.photoUrl.trim().isNotEmpty;
-        final hasLocalPhoto = store.localPhotoBytes != null;
+        ImageProvider? avatarImage;
+        if (store.localPhotoBytes != null && store.localPhotoBytes!.isNotEmpty) {
+          avatarImage = MemoryImage(store.localPhotoBytes!);
+        } else if (store.photoUrl.trim().isNotEmpty) {
+          final photo = store.photoUrl.trim();
+          if (photo.startsWith('data:image/')) {
+            try {
+              avatarImage = MemoryImage(base64Decode(photo.split(',').last));
+            } catch (_) {}
+          } else if (photo.startsWith('http://') || photo.startsWith('https://')) {
+            avatarImage = NetworkImage(photo);
+          }
+        }
 
         return SafeArea(
           child: RefreshIndicator(
@@ -131,12 +143,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           radius: 42,
                           backgroundColor:
                           AppColors.primary.withValues(alpha: 0.15),
-                          backgroundImage: hasLocalPhoto
-                              ? MemoryImage(store.localPhotoBytes!)
-                              : (hasPhoto
-                              ? NetworkImage(store.photoUrl)
-                              : null),
-                          child: (hasLocalPhoto || hasPhoto)
+                          backgroundImage: avatarImage,
+                          onBackgroundImageError: avatarImage == null
+                              ? null
+                              : (error, stackTrace) {
+                                  debugPrint(
+                                    'Gagal memuat foto profil (${store.photoUrl}): $error',
+                                  );
+                                },
+                          child: avatarImage != null
                               ? null
                               : Text(
                             initial,

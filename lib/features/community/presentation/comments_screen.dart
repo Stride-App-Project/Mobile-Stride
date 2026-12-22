@@ -65,11 +65,49 @@ class _CommentsScreenState extends State<CommentsScreen> {
     }
   }
 
+  Future<void> _confirmDeleteComment(ActivityComment comment) async {
+    if (comment.id == null) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus komentar?'),
+        content: const Text('Komentar ini akan dihapus permanen.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+
+    try {
+      await _store.deleteComment(widget.post, comment.id!);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menghapus komentar: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final myId = ProfileStore.instance.userId?.toString();
     final myInitial = ProfileStore.instance.displayName.isNotEmpty
         ? ProfileStore.instance.displayName[0].toUpperCase()
         : 'R';
+    final isPhotoPost = widget.post.isPhotoPost;
+    final thumbUrl =
+        isPhotoPost && widget.post.images.isNotEmpty
+            ? widget.post.images.first.url
+            : '';
 
     return AnimatedBuilder(
       animation: _store,
@@ -105,7 +143,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
                     children: [
-                      // Kartu ringkasan aktivitas di atas
+                      // Kartu ringkasan aktivitas / post foto di atas
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
@@ -115,18 +153,37 @@ class _CommentsScreenState extends State<CommentsScreen> {
                         ),
                         child: Row(
                           children: [
-                            Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE9ECE8),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(
-                                Icons.route_outlined,
-                                color: AppColors.primary,
-                                size: 24,
-                              ),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: thumbUrl.isNotEmpty
+                                  ? Image.network(
+                                      thumbUrl,
+                                      width: 48,
+                                      height: 48,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => Container(
+                                        width: 48,
+                                        height: 48,
+                                        color: const Color(0xFFE9ECE8),
+                                        child: const Icon(
+                                          Icons.photo_outlined,
+                                          color: AppColors.primary,
+                                          size: 22,
+                                        ),
+                                      ),
+                                    )
+                                  : Container(
+                                      width: 48,
+                                      height: 48,
+                                      color: const Color(0xFFE9ECE8),
+                                      child: Icon(
+                                        isPhotoPost
+                                            ? Icons.photo_outlined
+                                            : Icons.route_outlined,
+                                        color: AppColors.primary,
+                                        size: 24,
+                                      ),
+                                    ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -135,6 +192,8 @@ class _CommentsScreenState extends State<CommentsScreen> {
                                 children: [
                                   Text(
                                     widget.post.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w700,
@@ -143,7 +202,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    '${widget.post.user.name} · ${widget.post.distance}',
+                                    isPhotoPost
+                                        ? widget.post.user.name
+                                        : '${widget.post.user.name} · ${widget.post.distance}',
                                     style: const TextStyle(
                                       fontSize: 11,
                                       color: AppColors.textGrey,
@@ -187,7 +248,14 @@ class _CommentsScreenState extends State<CommentsScreen> {
                         )
                       else
                         for (int i = 0; i < comments.length; i++) ...[
-                          _CommentTile(comment: comments[i]),
+                          _CommentTile(
+                            comment: comments[i],
+                            canDelete: comments[i].id != null &&
+                                ((myId != null &&
+                                        comments[i].authorId == myId) ||
+                                    widget.post.user.isSelf),
+                            onDelete: () => _confirmDeleteComment(comments[i]),
+                          ),
                           if (i < comments.length - 1)
                             const Divider(height: 22, color: AppColors.border),
                         ],
@@ -209,7 +277,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
                       CircleAvatar(
                         radius: 17,
                         backgroundColor:
-                        AppColors.primary.withValues(alpha: 0.15),
+                            AppColors.primary.withValues(alpha: 0.15),
                         child: Text(
                           myInitial,
                           style: const TextStyle(
@@ -240,7 +308,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
                               border: InputBorder.none,
                               isDense: true,
                               contentPadding:
-                              EdgeInsets.symmetric(vertical: 11),
+                                  EdgeInsets.symmetric(vertical: 11),
                             ),
                           ),
                         ),
@@ -260,17 +328,17 @@ class _CommentsScreenState extends State<CommentsScreen> {
                           ),
                           child: _isSubmitting
                               ? const Padding(
-                            padding: EdgeInsets.all(11),
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
+                                  padding: EdgeInsets.all(11),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
                               : const Icon(
-                            Icons.send_rounded,
-                            color: Colors.white,
-                            size: 18,
-                          ),
+                                  Icons.send_rounded,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
                         ),
                       ),
                     ],
@@ -286,14 +354,24 @@ class _CommentsScreenState extends State<CommentsScreen> {
 }
 
 class _CommentTile extends StatelessWidget {
-  const _CommentTile({required this.comment});
+  const _CommentTile({
+    required this.comment,
+    required this.canDelete,
+    required this.onDelete,
+  });
+
   final ActivityComment comment;
+  final bool canDelete;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
     final initial = comment.authorName.isNotEmpty
         ? comment.authorName[0].toUpperCase()
         : 'U';
+    final photo = comment.authorPhotoUrl.trim();
+    final hasPhoto =
+        photo.startsWith('http://') || photo.startsWith('https://');
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -301,14 +379,18 @@ class _CommentTile extends StatelessWidget {
         CircleAvatar(
           radius: 17,
           backgroundColor: AppColors.primary.withValues(alpha: 0.14),
-          child: Text(
-            initial,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppColors.primary,
-            ),
-          ),
+          backgroundImage: hasPhoto ? NetworkImage(photo) : null,
+          onBackgroundImageError: hasPhoto ? (_, _) {} : null,
+          child: hasPhoto
+              ? null
+              : Text(
+                  initial,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -334,12 +416,21 @@ class _CommentTile extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                '${comment.timeAgo}  ·  Balas',
+                comment.timeAgo,
                 style: const TextStyle(fontSize: 11, color: AppColors.hint),
               ),
             ],
           ),
         ),
+        if (canDelete)
+          IconButton(
+            icon: const Icon(Icons.delete_outline,
+                size: 18, color: AppColors.hint),
+            onPressed: onDelete,
+            tooltip: 'Hapus komentar',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          ),
       ],
     );
   }

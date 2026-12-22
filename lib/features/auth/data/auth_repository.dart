@@ -1,4 +1,5 @@
 import '../../../core/services/api_client.dart';
+import '../../../core/services/api_service.dart' show ApiService;
 import '../domain/app_user.dart';
 
 class AuthException implements Exception {
@@ -31,6 +32,7 @@ class AuthRepository {
       final token = res['token']?.toString() ?? '';
       final userMap = (res['user'] as Map<String, dynamic>?) ?? {};
       _api.setToken(token);
+      ApiService.instance.authToken = token;
 
       final user = AppUser(
         name: userMap['name']?.toString() ?? name.trim(),
@@ -58,6 +60,7 @@ class AuthRepository {
       final token = res['token']?.toString() ?? '';
       final userMap = (res['user'] as Map<String, dynamic>?) ?? {};
       _api.setToken(token);
+      ApiService.instance.authToken = token;
 
       final user = AppUser(
         name: userMap['name']?.toString() ?? 'Pengguna',
@@ -75,5 +78,6 @@ class AuthRepository {
   void logout() {
     currentUser = null;
     _api.setToken(null);
+    ApiService.instance.authToken = null;
   }
 }

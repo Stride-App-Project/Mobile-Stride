@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 class ApiException implements Exception {
@@ -18,6 +19,20 @@ class ApiClient {
     'API_BASE_URL',
     defaultValue: 'https://api.kalcera.cloud',
   );
+
+  /// Mengubah path relatif seperti `/media/abc.jpg` menjadi URL penuh.
+  static String resolveMediaUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    final cleanBase = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
+    final cleanPath = trimmed.startsWith('/') ? trimmed : '/$trimmed';
+    return '$cleanBase$cleanPath';
+  }
 
   String? _token;
   void Function()? onUnauthorized;
@@ -87,8 +102,50 @@ class ApiClient {
     return _handle(res);
   }
 
-  Future<void> delete(String path) async {
+  Future<dynamic> uploadFile(
+    String path, {
+    required String field,
+    required Uint8List bytes,
+    required String filename,
+    Map<String, String>? fields,
+  }) {
+    return uploadFiles(
+      path,
+      field: field,
+      files: [(bytes: bytes, filename: filename)],
+      fields: fields,
+    );
+  }
+
+  Future<dynamic> uploadFiles(
+    String path, {
+    required String field,
+    required List<({Uint8List bytes, String filename})> files,
+    Map<String, String>? fields,
+  }) async {
+    final req = http.MultipartRequest('POST', _uri(path));
+    if (_token != null && _token!.isNotEmpty) {
+      req.headers['Authorization'] = 'Bearer $_token';
+    }
+    if (fields != null && fields.isNotEmpty) {
+      req.fields.addAll(fields);
+    }
+    for (final file in files) {
+      req.files.add(
+        http.MultipartFile.fromBytes(
+          field,
+          file.bytes,
+          filename: file.filename,
+        ),
+      );
+    }
+    final streamed = await req.send();
+    final res = await http.Response.fromStream(streamed);
+    return _handle(res);
+  }
+
+  Future<dynamic> delete(String path) async {
     final res = await http.delete(_uri(path), headers: _headers);
-    _handle(res);
+    return _handle(res);
   }
 }

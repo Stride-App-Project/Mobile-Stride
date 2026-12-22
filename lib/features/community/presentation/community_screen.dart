@@ -1,9 +1,8 @@
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/app_colors.dart';
 import '../data/community_store.dart';
 import 'comments_screen.dart';
+import 'create_post_screen.dart';
 import 'friend_profile_screen.dart';
 import 'leaderboard_screen.dart';
 import 'notifications_screen.dart';
@@ -21,23 +20,79 @@ class CommunityScreen extends StatefulWidget {
 
 class _CommunityScreenState extends State<CommunityScreen> {
   final _store = CommunityStore.instance;
-  bool _exploreMode = false;
+  String? _selectedKind; // null = semua, 'activity', 'post'
+  bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
-    _store.fetchFeed();
+    _loadFeed();
     _store.fetchUnreadCount();
   }
 
-  void _openCreatePostSheet() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Fitur upload foto komunitas belum tersedia dari server.',
-        ),
+  Future<void> _loadFeed() async {
+    setState(() => _isLoading = true);
+    try {
+      await _store.fetchFeed(kind: _selectedKind);
+    } catch (_) {
+      // Biarkan item sebelumnya tampil jika gagal memuat ulang
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _selectKind(String? kind) {
+    if (_selectedKind == kind) return;
+    setState(() => _selectedKind = kind);
+    _loadFeed();
+  }
+
+  Future<void> _openCreatePostSheet() async {
+    final created = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const CreatePostScreen()),
+    );
+    if (created == true && mounted) {
+      if (_selectedKind == 'activity') {
+        setState(() => _selectedKind = null);
+      }
+      await _loadFeed();
+    }
+  }
+
+  Future<void> _confirmDeletePost(CommunityPost post) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus postingan?'),
+        content: const Text('Postingan foto ini akan dihapus permanen.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Hapus'),
+          ),
+        ],
       ),
     );
+    if (confirm != true || !mounted) return;
+
+    try {
+      await _store.deletePost(post);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Postingan berhasil dihapus.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menghapus postingan: $e')),
+      );
+    }
   }
 
   @override
@@ -45,15 +100,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
     return AnimatedBuilder(
       animation: _store,
       builder: (context, _) {
-        final visiblePosts = _exploreMode
-            ? _store.posts
-            : _store.posts.where((p) => p.user.isFollowing).toList();
+        final visiblePosts = _store.posts;
         final unreadCount = _store.unreadNotificationCount;
 
         return SafeArea(
           child: RefreshIndicator(
             onRefresh: () async {
-              await _store.fetchFeed();
+              await _loadFeed();
               await _store.fetchUnreadCount();
             },
             child: ListView(
@@ -80,7 +133,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 6),
                             decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.45),
+                              color: AppColors.primary,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Row(
@@ -111,7 +164,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                   context,
                                   MaterialPageRoute(
                                       builder: (_) =>
-                                      const NotificationsScreen()),
+                                          const NotificationsScreen()),
                                 );
                               },
                             ),
@@ -153,15 +206,21 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 Row(
                   children: [
                     _FilterPill(
-                      label: 'Mengikuti',
-                      selected: !_exploreMode,
-                      onTap: () => setState(() => _exploreMode = false),
+                      label: 'Semua',
+                      selected: _selectedKind == null,
+                      onTap: () => _selectKind(null),
                     ),
                     const SizedBox(width: 8),
                     _FilterPill(
-                      label: 'Jelajahi',
-                      selected: _exploreMode,
-                      onTap: () => setState(() => _exploreMode = true),
+                      label: 'Aktivitas',
+                      selected: _selectedKind == 'activity',
+                      onTap: () => _selectKind('activity'),
+                    ),
+                    const SizedBox(width: 8),
+                    _FilterPill(
+                      label: 'Foto',
+                      selected: _selectedKind == 'post',
+                      onTap: () => _selectKind('post'),
                     ),
                   ],
                 ),
@@ -197,7 +256,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           context,
                           MaterialPageRoute(
                               builder: (_) =>
-                              const RouteRecommendationScreen()),
+                                  const RouteRecommendationScreen()),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -214,14 +273,21 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                if (visiblePosts.isEmpty)
+                if (_isLoading && visiblePosts.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 48),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (visiblePosts.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 48),
                     child: Center(
                       child: Text(
-                        'Belum ada aktivitas di feed. Ikuti teman untuk melihat aktivitas mereka!',
+                        _selectedKind == 'post'
+                            ? 'Belum ada postingan foto. Bagikan momen olahragamu sekarang!'
+                            : 'Belum ada aktivitas di feed. Ikuti teman untuk melihat aktivitas mereka!',
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 13,
                           color: AppColors.textGrey,
                         ),
@@ -231,6 +297,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 else
                   for (final post in visiblePosts) ...[
                     _PostCard(
+                      key: ValueKey(post.uniqueKey),
                       post: post,
                       onTapProfile: () {
                         Navigator.push(
@@ -250,6 +317,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           ),
                         );
                       },
+                      onDelete: post.isPhotoPost && post.user.isSelf
+                          ? () => _confirmDeletePost(post)
+                          : null,
                     ),
                     const SizedBox(height: 14),
                   ],
@@ -342,25 +412,29 @@ class _FilterPill extends StatelessWidget {
 
 class _PostCard extends StatelessWidget {
   const _PostCard({
+    super.key,
     required this.post,
     required this.onTapProfile,
     required this.onToggleLike,
     required this.onOpenComments,
+    this.onDelete,
   });
 
   final CommunityPost post;
   final VoidCallback onTapProfile;
   final VoidCallback onToggleLike;
   final VoidCallback onOpenComments;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
     final initial =
-    post.user.name.isNotEmpty ? post.user.name[0].toUpperCase() : 'U';
-    final hasPhoto = post.user.photoUrl.trim().isNotEmpty;
-    final totalComments = post.comments.isNotEmpty
-        ? post.comments.length
-        : post.commentCount;
+        post.user.name.isNotEmpty ? post.user.name[0].toUpperCase() : 'U';
+    final photoUrl = post.user.photoUrl.trim();
+    final hasPhoto =
+        photoUrl.startsWith('http://') || photoUrl.startsWith('https://');
+    final totalComments =
+        post.comments.isNotEmpty ? post.comments.length : post.commentCount;
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -379,18 +453,18 @@ class _PostCard extends StatelessWidget {
                 child: CircleAvatar(
                   radius: 19,
                   backgroundColor: AppColors.primary.withValues(alpha: 0.15),
-                  backgroundImage:
-                  hasPhoto ? NetworkImage(post.user.photoUrl) : null,
+                  backgroundImage: hasPhoto ? NetworkImage(photoUrl) : null,
+                  onBackgroundImageError: hasPhoto ? (_, _) {} : null,
                   child: hasPhoto
                       ? null
                       : Text(
-                    initial,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                    ),
-                  ),
+                          initial,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -418,37 +492,81 @@ class _PostCard extends StatelessWidget {
                   ),
                 ),
               ),
-              const Icon(Icons.more_horiz, size: 18, color: AppColors.textGrey),
+              if (onDelete != null)
+                PopupMenuButton<String>(
+                  icon: const Icon(
+                    Icons.more_horiz,
+                    size: 18,
+                    color: AppColors.textGrey,
+                  ),
+                  onSelected: (value) {
+                    if (value == 'delete') onDelete!();
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Row(
+                        children: [
+                          Icon(Icons.delete_outline,
+                              size: 18, color: Colors.red),
+                          SizedBox(width: 8),
+                          Text(
+                            'Hapus postingan',
+                            style: TextStyle(color: Colors.red),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              else
+                const Icon(Icons.more_horiz,
+                    size: 18, color: AppColors.textGrey),
             ],
           ),
           const SizedBox(height: 12),
-          Text(
-            post.title,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textDark,
-            ),
-          ),
-          if (post.caption != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              post.caption!,
-              style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
-            ),
-          ],
-          const SizedBox(height: 10),
-          if (post.imageBytes != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Image.memory(
-                post.imageBytes!,
-                height: 180,
-                width: double.infinity,
-                fit: BoxFit.cover,
+          if (post.isPhotoPost) ...[
+            if (post.images.isNotEmpty)
+              _PostImageCarousel(images: post.images)
+            else if (post.imageBytes != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.memory(
+                  post.imageBytes!,
+                  height: 240,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                ),
               ),
-            )
-          else
+            if (post.caption != null && post.caption!.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                post.caption!,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: AppColors.textDark,
+                ),
+              ),
+            ],
+          ] else ...[
+            Text(
+              post.title,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textDark,
+              ),
+            ),
+            if (post.caption != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                post.caption!,
+                style:
+                    const TextStyle(fontSize: 12, color: AppColors.textGrey),
+              ),
+            ],
+            const SizedBox(height: 10),
             Container(
               height: 125,
               width: double.infinity,
@@ -467,21 +585,22 @@ class _PostCard extends StatelessWidget {
                       child: Text(
                         '© OpenStreetMap',
                         style:
-                        TextStyle(fontSize: 9, color: AppColors.textGrey),
+                            TextStyle(fontSize: 9, color: AppColors.textGrey),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              _PostStat(value: post.distance, label: 'Jarak'),
-              _PostStat(value: post.duration, label: 'Durasi'),
-              _PostStat(value: post.pace, label: 'Menit/km'),
-            ],
-          ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                _PostStat(value: post.distance, label: 'Jarak'),
+                _PostStat(value: post.duration, label: 'Durasi'),
+                _PostStat(value: post.pace, label: 'Menit/km'),
+              ],
+            ),
+          ],
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 10),
             child: Divider(height: 1, color: AppColors.border),
@@ -493,7 +612,7 @@ class _PostCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
                   padding:
-                  const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                      const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
                   child: Row(
                     children: [
                       Icon(
@@ -520,7 +639,7 @@ class _PostCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
                   padding:
-                  const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                      const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
                   child: Row(
                     children: [
                       const Icon(
@@ -544,6 +663,126 @@ class _PostCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PostImageCarousel extends StatefulWidget {
+  const _PostImageCarousel({required this.images});
+  final List<PostImageItem> images;
+
+  @override
+  State<_PostImageCarousel> createState() => _PostImageCarouselState();
+}
+
+class _PostImageCarouselState extends State<_PostImageCarousel> {
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.images.length;
+
+    return Column(
+      children: [
+        Stack(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                height: 260,
+                width: double.infinity,
+                child: total == 1
+                    ? _NetworkPostImage(url: widget.images.first.url)
+                    : PageView.builder(
+                        itemCount: total,
+                        onPageChanged: (i) => setState(() => _index = i),
+                        itemBuilder: (_, i) =>
+                            _NetworkPostImage(url: widget.images[i].url),
+                      ),
+              ),
+            ),
+            if (total > 1)
+              Positioned(
+                top: 10,
+                right: 10,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '${_index + 1}/$total',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (total > 1) ...[
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(
+              total,
+              (i) => Container(
+                width: i == _index ? 16 : 6,
+                height: 6,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(
+                  color: i == _index
+                      ? AppColors.primary
+                      : AppColors.primary.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _NetworkPostImage extends StatelessWidget {
+  const _NetworkPostImage({required this.url});
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.network(
+      url,
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      loadingBuilder: (context, child, progress) {
+        if (progress == null) return child;
+        return Container(
+          color: const Color(0xFFE9ECE8),
+          child: const Center(
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        );
+      },
+      errorBuilder: (_, _, _) => Container(
+        color: const Color(0xFFE9ECE8),
+        child: const Center(
+          child: Icon(
+            Icons.broken_image_outlined,
+            color: AppColors.textGrey,
+            size: 32,
+          ),
+        ),
       ),
     );
   }

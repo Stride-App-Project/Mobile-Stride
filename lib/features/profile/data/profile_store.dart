@@ -87,6 +87,8 @@ class ProfileStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> refreshProfile() => fetchProfile();
+
   Future<void> fetchProfile() async {
     isLoading = true;
     errorMessage = null;
@@ -97,6 +99,9 @@ class ProfileStore extends ChangeNotifier {
       _customName = data['name']?.toString() ?? _customName;
       _customEmail = data['email']?.toString() ?? _customEmail;
       photoUrl = data['photo_url']?.toString() ?? '';
+      if (photoUrl.isNotEmpty) {
+        localPhotoBytes = null;
+      }
       weightKg = (data['weight_kg'] as num?)?.toDouble() ?? weightKg;
       weeklyTargetKm =
           (data['weekly_target_km'] as num?)?.toDouble() ?? weeklyTargetKm;
@@ -126,6 +131,21 @@ class ProfileStore extends ChangeNotifier {
     }
   }
 
+  Future<void> uploadPhoto(
+    Uint8List bytes, {
+    String filename = 'photo.jpg',
+  }) async {
+    final data = await _api.uploadFile(
+      '/me/photo',
+      field: 'photo',
+      bytes: bytes,
+      filename: filename,
+    ) as Map<String, dynamic>;
+    photoUrl = data['photo_url']?.toString() ?? photoUrl;
+    localPhotoBytes = null;
+    notifyListeners();
+  }
+
   Future<void> updateProfile({
     String? name,
     String? photoUrl,
@@ -138,10 +158,9 @@ class ProfileStore extends ChangeNotifier {
     final finalWeight = weightKg ?? weight;
     final finalHeight = heightCm ?? height;
 
-    if (finalWeight != null && finalWeight < 0) {
-      throw ApiException(400, 'Berat badan tidak boleh negatif');
+    if (finalWeight != null && finalWeight <= 0) {
+      throw ApiException(400, 'Berat badan harus lebih dari 0');
     }
-    if (finalHeight != null) this.heightCm = finalHeight;
 
     final body = <String, dynamic>{
       if (name != null) 'name': name.trim(),
@@ -151,6 +170,7 @@ class ProfileStore extends ChangeNotifier {
     };
 
     final data = await _api.put('/me', body: body) as Map<String, dynamic>;
+    if (finalHeight != null) this.heightCm = finalHeight;
     _customName = data['name']?.toString() ?? _customName;
     this.photoUrl = data['photo_url']?.toString() ?? this.photoUrl;
     this.weightKg = (data['weight_kg'] as num?)?.toDouble() ?? this.weightKg;

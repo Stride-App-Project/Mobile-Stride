@@ -139,18 +139,9 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
             onPressed: () {
               final text = ctrl.text.trim();
               if (text.isNotEmpty) {
-                _store.updateActivity(
-                  widget.activityIndex,
-                  Activity(
-                    type: _activity.type,
-                    title: text,
-                    dateLabel: _activity.dateLabel,
-                    distance: _activity.distance,
-                    duration: _activity.duration,
-                    pace: _activity.pace,
-                    mapVariant: _activity.mapVariant,
-                  ),
-                );
+                final updated = _activity.copyWith(title: text);
+                _store.activities[widget.activityIndex] = updated;
+                _store.updateActivity(id: _activity.id, title: text);
                 setState(() {});
               }
               Navigator.pop(ctx);
@@ -177,18 +168,9 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
         children: ActivityType.values.map((t) {
           return SimpleDialogOption(
             onPressed: () {
-              _store.updateActivity(
-                widget.activityIndex,
-                Activity(
-                  type: t,
-                  title: _activity.title,
-                  dateLabel: _activity.dateLabel,
-                  distance: _activity.distance,
-                  duration: _activity.duration,
-                  pace: _activity.pace,
-                  mapVariant: _activity.mapVariant,
-                ),
-              );
+              final updated = _activity.copyWith(type: t);
+              _store.activities[widget.activityIndex] = updated;
+              _store.updateActivity(id: _activity.id, type: t);
               setState(() {});
               Navigator.pop(ctx);
             },
@@ -286,8 +268,9 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                       height: 44,
                       child: ElevatedButton(
                         onPressed: () {
+                          final targetId = _activity.id;
                           Navigator.pop(ctx);
-                          _store.removeActivity(widget.activityIndex);
+                          _store.removeActivity(targetId);
                           Navigator.pop(context);
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text('Aktivitas berhasil dihapus.')),
@@ -383,7 +366,6 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                 style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
               ),
               const SizedBox(height: 16),
-              // Ilustrasi Peta Rute GPS
               Container(
                 height: 210,
                 width: double.infinity,
@@ -424,7 +406,6 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              // Grid 6 Statistik Aktivitas
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(

@@ -1,5 +1,7 @@
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
-import '../../../core/services/api_service.dart';
+import '../../../core/services/api_client.dart';
+import '../../../core/utils/formatters.dart';
 import '../../activity/domain/activity.dart';
 import '../../profile/data/profile_store.dart';
 
@@ -13,9 +15,9 @@ class CommunityUser {
     required this.followers,
     required this.following,
     required this.activitiesCount,
+    this.photoUrl = '',
     this.isFollowing = false,
     this.isSelf = false,
-    this.photoUrl = '',
   });
 
   final String id;
@@ -23,39 +25,41 @@ class CommunityUser {
   final String username;
   final String city;
   final String bio;
+  final String photoUrl;
   int followers;
   final int following;
   final int activitiesCount;
   bool isFollowing;
   final bool isSelf;
-  final String photoUrl;
 
-  factory CommunityUser.fromBackendJson(Map<String, dynamic> json) {
-    final idVal = json['id']?.toString() ?? '';
-    final nameVal = json['name']?.toString() ?? 'User';
+  factory CommunityUser.fromApi(Map<String, dynamic> m) {
+    final id = m['id']?.toString() ?? '';
+    final name = m['name']?.toString() ?? 'Pengguna';
     return CommunityUser(
-      id: idVal,
-      name: nameVal,
-      username: '@${nameVal.toLowerCase().replaceAll(' ', '')}',
-      city: 'Jakarta',
-      bio: 'Member Stride App',
-      followers: (json['followers_count'] as num?)?.toInt() ?? 0,
-      following: (json['following_count'] as num?)?.toInt() ?? 0,
-      activitiesCount: 0,
-      isFollowing: json['is_following'] == true,
-      isSelf: json['is_self'] == true,
-      photoUrl: json['photo_url']?.toString() ?? '',
+      id: id,
+      name: name,
+      username: '@${name.toLowerCase().replaceAll(' ', '')}',
+      city: '',
+      bio: '',
+      photoUrl: m['photo_url']?.toString() ?? '',
+      followers: (m['followers_count'] as num?)?.toInt() ?? 0,
+      following: (m['following_count'] as num?)?.toInt() ?? 0,
+      activitiesCount: (m['activities_count'] as num?)?.toInt() ?? 0,
+      isFollowing: m['is_following'] == true,
+      isSelf: m['is_self'] == true,
     );
   }
 }
 
 class ActivityComment {
   const ActivityComment({
+    this.id,
     required this.authorName,
     required this.text,
     required this.timeAgo,
   });
 
+  final String? id;
   final String authorName;
   final String text;
   final String timeAgo;
@@ -73,6 +77,7 @@ class CommunityPost {
     required this.pace,
     required this.likes,
     required this.comments,
+    this.commentCount = 0,
     this.isLiked = false,
     this.imageBytes,
     this.caption,
@@ -87,53 +92,35 @@ class CommunityPost {
   final String duration;
   final String pace;
   int likes;
+  int commentCount;
   bool isLiked;
   final List<ActivityComment> comments;
   final Uint8List? imageBytes;
   final String? caption;
+}
 
-  factory CommunityPost.fromBackendJson(Map<String, dynamic> json) {
-    final idVal = json['id']?.toString() ?? '';
-    final titleVal = json['title']?.toString() ?? 'Aktivitas';
-    final typeVal = ActivityTypeX.fromBackendStr(json['type']?.toString());
-    final distM = (json['distance_m'] as num?)?.toDouble() ?? 0.0;
-    final durS = (json['duration_s'] as num?)?.toInt() ?? 0;
-    final paceS = (json['avg_pace_s_per_km'] as num?)?.toInt() ?? 0;
+class LeaderboardEntry {
+  const LeaderboardEntry({
+    required this.rank,
+    required this.user,
+    required this.distanceKm,
+    required this.durationSec,
+    required this.activities,
+    required this.isMe,
+  });
 
-    final userJson = json['user'] as Map<String, dynamic>? ?? {};
-    final userObj = CommunityUser.fromBackendJson(userJson);
-
-    final likeCount = (json['like_count'] as num?)?.toInt() ?? 0;
-    final isLikedByMe = json['liked_by_me'] == true;
-
-    final distKm = distM / 1000.0;
-    final distStr = '${distKm.toStringAsFixed(2).replaceAll('.', ',')} km';
-    final durMin = (durS / 60).floor();
-    final durSecRem = durS % 60;
-    final durStr = '$durMin:${durSecRem.toString().padLeft(2, '0')}';
-    final pMin = (paceS / 60).floor();
-    final pSecRem = paceS % 60;
-    final paceStr = '$pMin:${pSecRem.toString().padLeft(2, '0')}';
-
-    return CommunityPost(
-      id: idVal,
-      user: userObj,
-      type: typeVal,
-      title: titleVal,
-      metaLabel: '${typeVal.shortLabel} · Hari ini',
-      distance: distStr,
-      duration: durStr,
-      pace: paceStr,
-      likes: likeCount,
-      isLiked: isLikedByMe,
-      comments: [],
-    );
-  }
+  final int rank;
+  final CommunityUser user;
+  final double distanceKm;
+  final int durationSec;
+  final int activities;
+  final bool isMe;
 }
 
 class AppNotificationItem {
   AppNotificationItem({
     this.id,
+    this.actorId,
     required this.title,
     required this.subtitle,
     required this.timeLabel,
@@ -143,114 +130,296 @@ class AppNotificationItem {
   });
 
   final int? id;
+  final String? actorId;
   final String title;
   final String subtitle;
   final String timeLabel;
   final String section;
   final String iconType;
   bool isUnread;
-
-  factory AppNotificationItem.fromBackendJson(Map<String, dynamic> json) {
-    final idVal = json['id'] as int?;
-    final typeStr = json['type']?.toString() ?? '';
-    final actor = json['actor'] as Map<String, dynamic>? ?? {};
-    final actorName = actor['name']?.toString() ?? 'Seseorang';
-    final isRead = json['read_at'] != null || json['is_read'] == true;
-
-    String titleStr = '';
-    String subStr = '';
-    String icon = 'info';
-
-    switch (typeStr) {
-      case 'like':
-        titleStr = '$actorName menyukai aktivitas Anda';
-        subStr = json['activity_title']?.toString() ?? 'Aktivitas';
-        icon = 'like';
-        break;
-      case 'comment':
-        titleStr = '$actorName mengomentari aktivitas Anda';
-        subStr = json['preview']?.toString() ?? 'Komentar baru';
-        icon = 'comment';
-        break;
-      case 'follow':
-        titleStr = '$actorName mulai mengikuti Anda';
-        subStr = 'Lihat profil dan ikuti kembali.';
-        icon = 'follow';
-        break;
-      default:
-        titleStr = 'Notifikasi Stride';
-        subStr = json['preview']?.toString() ?? '';
-        icon = 'info';
-    }
-
-    return AppNotificationItem(
-      id: idVal,
-      title: titleStr,
-      subtitle: subStr,
-      timeLabel: 'Baru saja',
-      section: 'Hari ini',
-      iconType: icon,
-      isUnread: !isRead,
-    );
-  }
 }
 
 class CommunityStore extends ChangeNotifier {
-  CommunityStore._() {
-    _initData();
-  }
+  CommunityStore._();
   static final CommunityStore instance = CommunityStore._();
+
+  final _api = ApiClient.instance;
 
   List<CommunityUser> users = [];
   List<CommunityPost> posts = [];
+  List<LeaderboardEntry> leaderboard = [];
+  LeaderboardEntry? myLeaderboardEntry;
   List<AppNotificationItem> notifications = [];
-  int unreadNotificationCountBackend = 0;
-  bool isLoadingFeed = false;
+  int _remoteUnreadCount = 0;
 
-  void _initData() {
-    users = [];
-    posts = [];
-    notifications = [];
+  int get unreadNotificationCount => _remoteUnreadCount > 0
+      ? _remoteUnreadCount
+      : notifications.where((n) => n.isUnread).length;
+
+  Future<void> fetchFeed({int page = 1, int limit = 20}) async {
+    final data = await _api.get(
+      '/feed',
+      query: {'page': '$page', 'limit': '$limit'},
+    ) as List<dynamic>;
+
+    final mapped = data.map((raw) {
+      final m = raw as Map<String, dynamic>;
+      final type = ProfileStore.typeFromApi(m['type']?.toString());
+      final distKm = ((m['distance_m'] as num?)?.toDouble() ?? 0) / 1000;
+      final durSec = (m['duration_s'] as num?)?.toInt() ?? 0;
+      final paceSec = (m['avg_pace_s_per_km'] as num?)?.toInt() ?? 0;
+      final started =
+          DateTime.tryParse(m['started_at']?.toString() ?? '')?.toLocal() ??
+              DateTime.now();
+      final userMap = (m['user'] as Map<String, dynamic>?) ?? {};
+      final user = CommunityUser.fromApi({...userMap, 'is_following': true});
+      final cCount = (m['comment_count'] as num?)?.toInt() ?? 0;
+
+      return CommunityPost(
+        id: m['id']?.toString() ?? '',
+        user: user,
+        type: type,
+        title: m['title']?.toString() ?? 'Aktivitas',
+        metaLabel: '${type.shortLabel} · ${Formatters.relativeDate(started)}',
+        distance: Formatters.distanceShort(distKm),
+        duration: Formatters.durationShort(durSec),
+        pace: type == ActivityType.sepeda
+            ? Formatters.speed(paceSec)
+            : Formatters.pace(paceSec),
+        likes: (m['like_count'] as num?)?.toInt() ?? 0,
+        commentCount: cCount,
+        isLiked: m['liked_by_me'] == true,
+        comments: [],
+      );
+    }).toList();
+
+    posts = page == 1 ? mapped : [...posts, ...mapped];
+    notifyListeners();
   }
 
-  int get unreadNotificationCount {
-    if (ApiService.instance.authToken != null && unreadNotificationCountBackend >= 0) {
-      return unreadNotificationCountBackend;
+  Future<void> toggleLike(CommunityPost post) async {
+    if (post.isLiked) {
+      final res =
+      await _api.delete('/activities/${post.id}/like') as dynamic;
+      post.isLiked = false;
+      post.likes = (res is Map && res['like_count'] is num)
+          ? (res['like_count'] as num).toInt()
+          : (post.likes - 1).clamp(0, 1 << 30);
+    } else {
+      final res =
+      await _api.post('/activities/${post.id}/like') as Map<String, dynamic>;
+      post.isLiked = res['liked'] == true;
+      post.likes = (res['like_count'] as num?)?.toInt() ?? post.likes + 1;
     }
-    return notifications.where((n) => n.isUnread).length;
+    notifyListeners();
   }
 
-  Future<void> fetchFeed() async {
-    if (ApiService.instance.authToken == null) return;
-    isLoadingFeed = true;
+  Future<void> fetchComments(CommunityPost post) async {
+    final data =
+    await _api.get('/activities/${post.id}/comments') as List<dynamic>;
+    post.comments
+      ..clear()
+      ..addAll(data.map((raw) {
+        final m = raw as Map<String, dynamic>;
+        final u = (m['user'] as Map<String, dynamic>?) ?? {};
+        final created =
+        DateTime.tryParse(m['created_at']?.toString() ?? '')?.toLocal();
+        return ActivityComment(
+          id: m['id']?.toString(),
+          authorName: u['name']?.toString() ?? 'Pengguna',
+          text: m['content']?.toString() ?? '',
+          timeAgo: created != null ? Formatters.relativeDate(created) : '',
+        );
+      }));
+    post.commentCount = post.comments.length;
+    notifyListeners();
+  }
+
+  Future<void> addComment(CommunityPost post, String text) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    final res = await _api.post(
+      '/activities/${post.id}/comments',
+      body: {'content': trimmed},
+    ) as Map<String, dynamic>;
+    final u = (res['user'] as Map<String, dynamic>?) ?? {};
+    post.comments.add(
+      ActivityComment(
+        id: res['id']?.toString(),
+        authorName: u['name']?.toString() ?? ProfileStore.instance.displayName,
+        text: res['content']?.toString() ?? trimmed,
+        timeAgo: 'Baru saja',
+      ),
+    );
+    post.commentCount = post.comments.length;
+    notifyListeners();
+  }
+
+  Future<void> deleteComment(CommunityPost post, String commentId) async {
+    await _api.delete('/comments/$commentId');
+    post.comments.removeWhere((c) => c.id == commentId);
+    post.commentCount = post.comments.length;
+    notifyListeners();
+  }
+
+  Future<List<CommunityUser>> searchUsers(String query) async {
+    final q = query.trim();
+    if (q.length < 2) return [];
+    final data = await _api.get('/users', query: {'q': q}) as List<dynamic>;
+    users = data
+        .map((e) => CommunityUser.fromApi(e as Map<String, dynamic>))
+        .toList();
+    notifyListeners();
+    return users;
+  }
+
+  Future<CommunityUser> fetchUserProfile(String userId) async {
+    final data = await _api.get('/users/$userId') as Map<String, dynamic>;
+    return CommunityUser.fromApi(data);
+  }
+
+  Future<List<CommunityUser>> fetchFollowers(
+      String userId, {
+        int page = 1,
+        int limit = 20,
+      }) async {
+    final data = await _api.get(
+      '/users/$userId/followers',
+      query: {'page': '$page', 'limit': '$limit'},
+    ) as List<dynamic>;
+    return data
+        .map((e) => CommunityUser.fromApi(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<CommunityUser>> fetchFollowing(
+      String userId, {
+        int page = 1,
+        int limit = 20,
+      }) async {
+    final data = await _api.get(
+      '/users/$userId/following',
+      query: {'page': '$page', 'limit': '$limit'},
+    ) as List<dynamic>;
+    return data
+        .map((e) => CommunityUser.fromApi(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> toggleFollow(CommunityUser user) async {
+    if (user.isSelf) return;
+    if (user.isFollowing) {
+      await _api.delete('/users/${user.id}/follow');
+      user.isFollowing = false;
+      user.followers = (user.followers - 1).clamp(0, 1 << 30);
+    } else {
+      final res =
+      await _api.post('/users/${user.id}/follow') as Map<String, dynamic>;
+      user.isFollowing = res['is_following'] == true;
+      user.followers += 1;
+    }
     notifyListeners();
 
+    // Sinkronkan ulang angka pengikut & status follow langsung dari server
     try {
-      final feedList = await ApiService.instance.getFeed();
-      if (feedList.isNotEmpty) {
-        posts = feedList.map((j) => CommunityPost.fromBackendJson(j)).toList();
-      } else {
-        posts = [];
-      }
-    } catch (e) {
-      debugPrint('Failed to fetch feed: $e');
-    } finally {
-      isLoadingFeed = false;
+      final fresh = await fetchUserProfile(user.id);
+      user.followers = fresh.followers;
+      user.isFollowing = fresh.isFollowing;
       notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> fetchLeaderboard({
+    String period = 'week',
+    String metric = 'distance',
+    ActivityType? type,
+    String tz = 'Asia/Jakarta',
+  }) async {
+    final query = <String, String>{
+      'period': period,
+      'metric': metric,
+      'tz': tz,
+      if (type != null) 'type': ProfileStore.typeToApi(type),
+    };
+    final data =
+    await _api.get('/leaderboard', query: query) as Map<String, dynamic>;
+    LeaderboardEntry parseEntry(Map<String, dynamic> m) {
+      final u = (m['user'] as Map<String, dynamic>?) ?? {};
+      return LeaderboardEntry(
+        rank: (m['rank'] as num?)?.toInt() ?? 0,
+        user: CommunityUser.fromApi(u),
+        distanceKm: ((m['distance_m'] as num?)?.toDouble() ?? 0) / 1000,
+        durationSec: (m['duration_s'] as num?)?.toInt() ?? 0,
+        activities: (m['activities'] as num?)?.toInt() ?? 0,
+        isMe: m['is_me'] == true,
+      );
     }
+
+    final rawEntries = (data['entries'] as List<dynamic>?) ?? const [];
+    leaderboard =
+        rawEntries.map((e) => parseEntry(e as Map<String, dynamic>)).toList();
+    final me = data['me'] as Map<String, dynamic>?;
+    myLeaderboardEntry = me != null ? parseEntry(me) : null;
+    notifyListeners();
+  }
+
+  Future<void> fetchUnreadCount() async {
+    final data =
+    await _api.get('/notifications/unread-count') as Map<String, dynamic>;
+    _remoteUnreadCount = (data['unread_count'] as num?)?.toInt() ?? 0;
+    notifyListeners();
   }
 
   Future<void> fetchNotifications() async {
-    if (ApiService.instance.authToken == null) return;
-    try {
-      final list = await ApiService.instance.getNotifications();
-      notifications = list.map((j) => AppNotificationItem.fromBackendJson(j)).toList();
-      unreadNotificationCountBackend =
-          await ApiService.instance.getUnreadNotificationCount();
-      notifyListeners();
-    } catch (e) {
-      debugPrint('Failed to fetch notifications: $e');
+    final data = await _api.get('/notifications') as List<dynamic>;
+    notifications = data.map((raw) {
+      final m = raw as Map<String, dynamic>;
+      final type = m['type']?.toString() ?? 'info';
+      final actorMap = (m['actor'] as Map<String, dynamic>?) ?? {};
+      final actor = actorMap['name']?.toString() ?? 'Seseorang';
+      final actorId = actorMap['id']?.toString();
+      final actTitle = m['activity_title']?.toString() ?? '';
+      final preview = m['preview']?.toString() ?? '';
+      final created =
+      DateTime.tryParse(m['created_at']?.toString() ?? '')?.toLocal();
+
+      final title = switch (type) {
+        'like' => '$actor menyukai aktivitas Anda',
+        'comment' => '$actor mengomentari aktivitas Anda',
+        'follow' => '$actor mulai mengikuti Anda',
+        _ => 'Notifikasi',
+      };
+      final subtitle = preview.isNotEmpty
+          ? '“$preview”'
+          : (actTitle.isNotEmpty ? actTitle : 'Lihat profil dan ikuti kembali.');
+
+      return AppNotificationItem(
+        id: (m['id'] as num?)?.toInt(),
+        actorId: actorId,
+        title: title,
+        subtitle: subtitle,
+        timeLabel: created != null ? Formatters.relativeDate(created) : '',
+        section: 'Terbaru',
+        iconType: type,
+        isUnread: m['is_read'] != true,
+      );
+    }).toList();
+    _remoteUnreadCount = notifications.where((n) => n.isUnread).length;
+    notifyListeners();
+  }
+
+  Future<void> markAllNotificationsRead({List<int>? ids}) async {
+    final res = await _api.post(
+      '/notifications/read',
+      body: ids == null ? {} : {'ids': ids},
+    ) as Map<String, dynamic>;
+    for (final n in notifications) {
+      if (ids == null || (n.id != null && ids.contains(n.id))) {
+        n.isUnread = false;
+      }
     }
+    _remoteUnreadCount = (res['unread_count'] as num?)?.toInt() ?? 0;
+    notifyListeners();
   }
 
   void addPhotoPost({
@@ -261,28 +430,25 @@ class CommunityStore extends ChangeNotifier {
     String duration = '24:00',
     String pace = '6:51',
   }) {
-    final selfName = ProfileStore.instance.displayName;
-    final self = CommunityUser(
-      id: 'u_self',
-      name: selfName,
-      username: '@${selfName.toLowerCase().replaceAll(' ', '')}',
-      city: 'Akun Anda',
-      bio: '',
-      followers: 0,
-      following: 0,
-      activitiesCount: ProfileStore.instance.totalActivities,
-      isFollowing: true,
-      isSelf: true,
-    );
-
     posts.insert(
       0,
       CommunityPost(
-        id: 'p_${DateTime.now().millisecondsSinceEpoch}',
-        user: self,
+        id: 'local_${DateTime.now().millisecondsSinceEpoch}',
+        user: CommunityUser(
+          id: ProfileStore.instance.userId?.toString() ?? 'u_self',
+          name: ProfileStore.instance.displayName,
+          username: '@anda',
+          city: '',
+          bio: '',
+          followers: 0,
+          following: 0,
+          activitiesCount: ProfileStore.instance.totalActivities,
+          isFollowing: true,
+          isSelf: true,
+        ),
         type: ActivityType.lari,
         title: title.trim().isEmpty ? 'Momen olahraga hari ini' : title.trim(),
-        metaLabel: 'Lari · Baru saja · Jakarta',
+        metaLabel: 'Lari · Baru saja',
         distance: distance,
         duration: duration,
         pace: pace,
@@ -295,78 +461,13 @@ class CommunityStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> toggleLike(CommunityPost post) async {
-    post.isLiked = !post.isLiked;
-    post.likes += post.isLiked ? 1 : -1;
+  void reset() {
+    users = [];
+    posts = [];
+    leaderboard = [];
+    myLeaderboardEntry = null;
+    notifications = [];
+    _remoteUnreadCount = 0;
     notifyListeners();
-
-    if (ApiService.instance.authToken != null && int.tryParse(post.id) != null) {
-      try {
-        if (post.isLiked) {
-          await ApiService.instance.likeActivity(post.id);
-        } else {
-          await ApiService.instance.unlikeActivity(post.id);
-        }
-      } catch (e) {
-        debugPrint('Failed to toggle like on backend: $e');
-      }
-    }
-  }
-
-  Future<void> addComment(CommunityPost post, String text) async {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) return;
-
-    post.comments.add(
-      ActivityComment(
-        authorName: ProfileStore.instance.displayName,
-        text: trimmed,
-        timeAgo: 'Baru saja',
-      ),
-    );
-    notifyListeners();
-
-    if (ApiService.instance.authToken != null && int.tryParse(post.id) != null) {
-      try {
-        await ApiService.instance.addComment(post.id, trimmed);
-      } catch (e) {
-        debugPrint('Failed to add comment on backend: $e');
-      }
-    }
-  }
-
-  Future<void> toggleFollow(CommunityUser user) async {
-    if (user.isSelf) return;
-    user.isFollowing = !user.isFollowing;
-    user.followers += user.isFollowing ? 1 : -1;
-    notifyListeners();
-
-    if (ApiService.instance.authToken != null && int.tryParse(user.id) != null) {
-      try {
-        if (user.isFollowing) {
-          await ApiService.instance.followUser(user.id);
-        } else {
-          await ApiService.instance.unfollowUser(user.id);
-        }
-      } catch (e) {
-        debugPrint('Failed to toggle follow on backend: $e');
-      }
-    }
-  }
-
-  Future<void> markAllNotificationsRead() async {
-    for (final n in notifications) {
-      n.isUnread = false;
-    }
-    unreadNotificationCountBackend = 0;
-    notifyListeners();
-
-    if (ApiService.instance.authToken != null) {
-      try {
-        await ApiService.instance.markNotificationsRead();
-      } catch (e) {
-        debugPrint('Failed to mark notifications read: $e');
-      }
-    }
   }
 }

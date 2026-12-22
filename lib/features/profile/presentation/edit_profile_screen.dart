@@ -1,4 +1,6 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/app_colors.dart';
 import '../data/profile_store.dart';
 
@@ -11,9 +13,12 @@ class EditProfileScreen extends StatefulWidget {
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
   final _store = ProfileStore.instance;
+  final _picker = ImagePicker();
   late final TextEditingController _nameCtrl;
   late final TextEditingController _weightCtrl;
   late final TextEditingController _heightCtrl;
+
+  Uint8List? _pickedImageBytes;
 
   @override
   void initState() {
@@ -21,6 +26,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _nameCtrl = TextEditingController(text: _store.displayName);
     _weightCtrl = TextEditingController(text: _store.weightKg.toStringAsFixed(0));
     _heightCtrl = TextEditingController(text: _store.heightCm.toStringAsFixed(0));
+    _pickedImageBytes = _store.localPhotoBytes;
   }
 
   @override
@@ -31,7 +37,33 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _pickPhoto() async {
+    try {
+      final file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() => _pickedImageBytes = bytes);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Foto dipilih (preview lokal; upload foto ke server belum tersedia).',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal membuka galeri: $e')),
+      );
+    }
+  }
+
+  Future<void> _save() async {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -39,10 +71,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       );
       return;
     }
-    final weight = double.tryParse(_weightCtrl.text.replaceAll(',', '.')) ?? _store.weightKg;
-    final height = double.tryParse(_heightCtrl.text.replaceAll(',', '.')) ?? _store.heightCm;
+    final weight =
+        double.tryParse(_weightCtrl.text.replaceAll(',', '.')) ?? _store.weightKg;
+    final height =
+        double.tryParse(_heightCtrl.text.replaceAll(',', '.')) ?? _store.heightCm;
 
-    _store.updateProfile(name: name, weight: weight, height: height);
+    if (_pickedImageBytes != null) {
+      _store.setLocalPhoto(_pickedImageBytes);
+    }
+    await _store.updateProfile(name: name, weight: weight, height: height);
+
+    if (!mounted) return;
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Perubahan profil berhasil disimpan.')),
@@ -54,6 +93,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final initial = _store.displayName.isNotEmpty
         ? _store.displayName[0].toUpperCase()
         : 'R';
+    final hasRemotePhoto = _store.photoUrl.trim().isNotEmpty;
+
+    ImageProvider? avatarImage;
+    if (_pickedImageBytes != null) {
+      avatarImage = MemoryImage(_pickedImageBytes!);
+    } else if (hasRemotePhoto) {
+      avatarImage = NetworkImage(_store.photoUrl);
+    }
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -90,15 +137,22 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           Stack(
                             clipBehavior: Clip.none,
                             children: [
-                              CircleAvatar(
-                                radius: 42,
-                                backgroundColor: AppColors.primary.withValues(alpha: 0.15),
-                                child: Text(
-                                  initial,
-                                  style: const TextStyle(
-                                    fontSize: 30,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.primary,
+                              GestureDetector(
+                                onTap: _pickPhoto,
+                                child: CircleAvatar(
+                                  radius: 42,
+                                  backgroundColor:
+                                  AppColors.primary.withValues(alpha: 0.15),
+                                  backgroundImage: avatarImage,
+                                  child: avatarImage != null
+                                      ? null
+                                      : Text(
+                                    initial,
+                                    style: const TextStyle(
+                                      fontSize: 30,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primary,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -106,20 +160,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                 right: -2,
                                 bottom: -2,
                                 child: GestureDetector(
-                                  onTap: () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Fitur ganti foto profil siap disambungkan ke galeri.'),
-                                      ),
-                                    );
-                                  },
+                                  onTap: _pickPhoto,
                                   child: Container(
                                     width: 28,
                                     height: 28,
                                     decoration: BoxDecoration(
                                       color: AppColors.primary,
                                       shape: BoxShape.circle,
-                                      border: Border.all(color: AppColors.surface, width: 2),
+                                      border: Border.all(
+                                        color: AppColors.surface,
+                                        width: 2,
+                                      ),
                                     ),
                                     child: const Icon(
                                       Icons.camera_alt_outlined,
@@ -133,13 +184,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           ),
                           const SizedBox(height: 10),
                           GestureDetector(
-                            onTap: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Pilih foto dari galeri atau kamera.'),
-                                ),
-                              );
-                            },
+                            onTap: _pickPhoto,
                             child: const Text(
                               'Ubah foto',
                               style: TextStyle(

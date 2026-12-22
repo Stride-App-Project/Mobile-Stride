@@ -23,166 +23,20 @@ class _CommunityScreenState extends State<CommunityScreen> {
   final _store = CommunityStore.instance;
   bool _exploreMode = false;
 
+  @override
+  void initState() {
+    super.initState();
+    _store.fetchFeed();
+    _store.fetchUnreadCount();
+  }
+
   void _openCreatePostSheet() {
-    final titleCtrl = TextEditingController();
-    final captionCtrl = TextEditingController();
-    Uint8List? selectedImage;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Fitur upload foto komunitas belum tersedia dari server.',
+        ),
       ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            Future<void> pickImage() async {
-              final picker = ImagePicker();
-              final file = await picker.pickImage(
-                source: ImageSource.gallery,
-                imageQuality: 80,
-              );
-              if (file != null) {
-                final bytes = await file.readAsBytes();
-                setModalState(() => selectedImage = bytes);
-              }
-            }
-
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                16,
-                20,
-                MediaQuery.of(ctx).viewInsets.bottom + 20,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Bagikan Aktivitas & Foto',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.textDark,
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close, size: 20),
-                          onPressed: () => Navigator.pop(ctx),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: titleCtrl,
-                      decoration: InputDecoration(
-                        hintText: 'Judul aktivitas (mis. Lari sore di GBK)',
-                        hintStyle: const TextStyle(fontSize: 13, color: AppColors.hint),
-                        filled: true,
-                        fillColor: AppColors.background,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: captionCtrl,
-                      maxLines: 2,
-                      decoration: InputDecoration(
-                        hintText: 'Ceritakan pengalaman olahragamu...',
-                        hintStyle: const TextStyle(fontSize: 13, color: AppColors.hint),
-                        filled: true,
-                        fillColor: AppColors.background,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    InkWell(
-                      onTap: pickImage,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        height: selectedImage != null ? 160 : 54,
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.3),
-                          ),
-                        ),
-                        child: selectedImage != null
-                            ? ClipRRect(
-                          borderRadius: BorderRadius.circular(11),
-                          child: Image.memory(
-                            selectedImage!,
-                            fit: BoxFit.cover,
-                            width: double.infinity,
-                          ),
-                        )
-                            : const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.add_photo_alternate_outlined,
-                                color: AppColors.primary, size: 20),
-                            SizedBox(width: 8),
-                            Text(
-                              'Pilih Foto dari Galeri',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 46,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          _store.addPhotoPost(
-                            title: titleCtrl.text,
-                            caption: captionCtrl.text,
-                            imageBytes: selectedImage,
-                          );
-                          Navigator.pop(ctx);
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: const Text(
-                          'Posting ke Komunitas',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
     );
   }
 
@@ -197,184 +51,210 @@ class _CommunityScreenState extends State<CommunityScreen> {
         final unreadCount = _store.unreadNotificationCount;
 
         return SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Komunitas',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textDark,
+          child: RefreshIndicator(
+            onRefresh: () async {
+              await _store.fetchFeed();
+              await _store.fetchUnreadCount();
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Komunitas',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textDark,
+                      ),
                     ),
-                  ),
-                  Row(
-                    children: [
-                      InkWell(
-                        onTap: _openCreatePostSheet,
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(Icons.add_a_photo_outlined,
-                                  color: Colors.white, size: 15),
-                              SizedBox(width: 5),
-                              Text(
-                                'Post',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
+                    Row(
+                      children: [
+                        InkWell(
+                          onTap: _openCreatePostSheet,
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.45),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Row(
+                              children: [
+                                Icon(Icons.add_a_photo_outlined,
+                                    color: Colors.white, size: 15),
+                                SizedBox(width: 5),
+                                Text(
+                                  'Post',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      Stack(
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.notifications_none,
-                                color: AppColors.textDark, size: 22),
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                    builder: (_) => const NotificationsScreen()),
-                              );
-                            },
-                          ),
-                          if (unreadCount > 0)
-                            Positioned(
-                              right: 11,
-                              top: 11,
-                              child: Container(
-                                width: 8,
-                                height: 8,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.primary,
-                                  shape: BoxShape.circle,
+                        const SizedBox(width: 4),
+                        Stack(
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.notifications_none,
+                                  color: AppColors.textDark, size: 22),
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) =>
+                                      const NotificationsScreen()),
+                                );
+                              },
+                            ),
+                            if (unreadCount > 0)
+                              Positioned(
+                                right: 11,
+                                top: 11,
+                                child: Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.primary,
+                                    shape: BoxShape.circle,
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.search,
-                            color: AppColors.textDark, size: 22),
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => const SearchFriendsScreen()),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const Text(
-                'Bergerak bersama, melangkah lebih jauh.',
-                style: TextStyle(fontSize: 12, color: AppColors.textGrey),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  _FilterPill(
-                    label: 'Mengikuti',
-                    selected: !_exploreMode,
-                    onTap: () => setState(() => _exploreMode = false),
-                  ),
-                  const SizedBox(width: 8),
-                  _FilterPill(
-                    label: 'Jelajahi',
-                    selected: _exploreMode,
-                    onTap: () => setState(() => _exploreMode = true),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _QuickChip(
-                      icon: Icons.emoji_events_outlined,
-                      label: 'Leaderboard',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const LeaderboardScreen()),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _QuickChip(
-                      icon: Icons.timeline,
-                      label: 'Segment',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const SegmentScreen()),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _QuickChip(
-                      icon: Icons.alt_route,
-                      label: 'Rekomendasi Rute',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const RouteRecommendationScreen()),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _QuickChip(
-                      icon: Icons.watch_outlined,
-                      label: 'Smartwatch',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const SmartwatchScreen()),
-                      ),
+                          ],
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.search,
+                              color: AppColors.textDark, size: 22),
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const SearchFriendsScreen()),
+                            );
+                          },
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 14),
-              for (final post in visiblePosts) ...[
-                _PostCard(
-                  post: post,
-                  onTapProfile: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => FriendProfileScreen(user: post.user),
-                      ),
-                    );
-                  },
-                  onToggleLike: () => _store.toggleLike(post),
-                  onOpenComments: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => CommentsScreen(post: post),
-                      ),
-                    );
-                  },
+                const Text(
+                  'Bergerak bersama, melangkah lebih jauh.',
+                  style: TextStyle(fontSize: 12, color: AppColors.textGrey),
                 ),
                 const SizedBox(height: 14),
+                Row(
+                  children: [
+                    _FilterPill(
+                      label: 'Mengikuti',
+                      selected: !_exploreMode,
+                      onTap: () => setState(() => _exploreMode = false),
+                    ),
+                    const SizedBox(width: 8),
+                    _FilterPill(
+                      label: 'Jelajahi',
+                      selected: _exploreMode,
+                      onTap: () => setState(() => _exploreMode = true),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _QuickChip(
+                        icon: Icons.emoji_events_outlined,
+                        label: 'Leaderboard',
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const LeaderboardScreen()),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _QuickChip(
+                        icon: Icons.timeline,
+                        label: 'Segment',
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const SegmentScreen()),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _QuickChip(
+                        icon: Icons.alt_route,
+                        label: 'Rekomendasi Rute',
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) =>
+                              const RouteRecommendationScreen()),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _QuickChip(
+                        icon: Icons.watch_outlined,
+                        label: 'Smartwatch',
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const SmartwatchScreen()),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                if (visiblePosts.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 48),
+                    child: Center(
+                      child: Text(
+                        'Belum ada aktivitas di feed. Ikuti teman untuk melihat aktivitas mereka!',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textGrey,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  for (final post in visiblePosts) ...[
+                    _PostCard(
+                      post: post,
+                      onTapProfile: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                FriendProfileScreen(user: post.user),
+                          ),
+                        );
+                      },
+                      onToggleLike: () => _store.toggleLike(post),
+                      onOpenComments: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CommentsScreen(post: post),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                  ],
               ],
-            ],
+            ),
           ),
         );
       },
@@ -475,7 +355,12 @@ class _PostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initial = post.user.name.isNotEmpty ? post.user.name[0].toUpperCase() : 'U';
+    final initial =
+    post.user.name.isNotEmpty ? post.user.name[0].toUpperCase() : 'U';
+    final hasPhoto = post.user.photoUrl.trim().isNotEmpty;
+    final totalComments = post.comments.isNotEmpty
+        ? post.comments.length
+        : post.commentCount;
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -494,7 +379,11 @@ class _PostCard extends StatelessWidget {
                 child: CircleAvatar(
                   radius: 19,
                   backgroundColor: AppColors.primary.withValues(alpha: 0.15),
-                  child: Text(
+                  backgroundImage:
+                  hasPhoto ? NetworkImage(post.user.photoUrl) : null,
+                  child: hasPhoto
+                      ? null
+                      : Text(
                     initial,
                     style: const TextStyle(
                       fontSize: 15,
@@ -522,7 +411,8 @@ class _PostCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         post.metaLabel,
-                        style: const TextStyle(fontSize: 11, color: AppColors.textGrey),
+                        style: const TextStyle(
+                            fontSize: 11, color: AppColors.textGrey),
                       ),
                     ],
                   ),
@@ -548,7 +438,6 @@ class _PostCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 10),
-          // Tampilkan foto jika user mengunggah gambar, atau peta rute jika tidak
           if (post.imageBytes != null)
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
@@ -577,7 +466,8 @@ class _PostCard extends StatelessWidget {
                       padding: EdgeInsets.all(8),
                       child: Text(
                         '© OpenStreetMap',
-                        style: TextStyle(fontSize: 9, color: AppColors.textGrey),
+                        style:
+                        TextStyle(fontSize: 9, color: AppColors.textGrey),
                       ),
                     ),
                   ),
@@ -602,7 +492,8 @@ class _PostCard extends StatelessWidget {
                 onTap: onToggleLike,
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                  padding:
+                  const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
                   child: Row(
                     children: [
                       Icon(
@@ -628,7 +519,8 @@ class _PostCard extends StatelessWidget {
                 onTap: onOpenComments,
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                  padding:
+                  const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
                   child: Row(
                     children: [
                       const Icon(
@@ -638,7 +530,7 @@ class _PostCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        '${post.comments.length} komentar',
+                        '$totalComments komentar',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,

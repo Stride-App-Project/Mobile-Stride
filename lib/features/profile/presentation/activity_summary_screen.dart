@@ -13,38 +13,81 @@ class ActivitySummaryScreen extends StatefulWidget {
 class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
   bool _isMonthly = false;
 
-  static const _weeklyBars = [
-    _BarData('Sen', 4),
-    _BarData('Sel', 0),
-    _BarData('Rab', 3),
-    _BarData('Kam', 0),
-    _BarData('Jum', 5),
-    _BarData('Sab', 0),
-    _BarData('Min', 0),
+  static const _monthNames = [
+    '',
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
   ];
 
-  static const _monthlyBars = [
-    _BarData('M1', 14),
-    _BarData('M2', 9),
-    _BarData('M3', 18),
-    _BarData('M4', 12),
+  static const _shortMonthNames = [
+    '',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
   ];
+
+  String _rangeLabel(DateTime now) {
+    if (_isMonthly) {
+      return '${_monthNames[now.month]} ${now.year}';
+    }
+    final start = now.subtract(Duration(days: now.weekday - 1));
+    final end = start.add(const Duration(days: 6));
+    if (start.month == end.month) {
+      return '${start.day}–${end.day} ${_shortMonthNames[end.month]} ${end.year}';
+    }
+    return '${start.day} ${_shortMonthNames[start.month]}–${end.day} ${_shortMonthNames[end.month]} ${end.year}';
+  }
 
   @override
   Widget build(BuildContext context) {
     final store = ProfileStore.instance;
+    final now = DateTime.now();
 
     return AnimatedBuilder(
       animation: store,
       builder: (context, _) {
-        final bars = _isMonthly ? _monthlyBars : _weeklyBars;
+        final bars = _isMonthly
+            ? const [
+          _BarData('M1', 0),
+          _BarData('M2', 0),
+          _BarData('M3', 0),
+          _BarData('M4', 0),
+        ]
+            : const [
+          _BarData('Sen', 0),
+          _BarData('Sel', 0),
+          _BarData('Rab', 0),
+          _BarData('Kam', 0),
+          _BarData('Jum', 0),
+          _BarData('Sab', 0),
+          _BarData('Min', 0),
+        ];
+
         final maxVal = _isMonthly ? 20.0 : 6.0;
-        final totalKm = _isMonthly
-            ? store.totalDistanceKm
-            : store.weeklyDistanceKm;
+        final totalKm = _isMonthly ? 0.0 : store.weeklyDistanceKm;
         final target = store.weeklyTargetKm;
-        final pct = ((totalKm / target) * 100).clamp(0, 100).toInt();
+        final pct = target > 0 ? ((totalKm / target) * 100).clamp(0, 100).toInt() : 0;
         final remaining = (target - totalKm).clamp(0, target);
+        final calories = (totalKm * store.weightKg).toInt();
 
         return Scaffold(
           backgroundColor: AppColors.background,
@@ -99,7 +142,7 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
                     ),
                   ),
                   const SizedBox(height: 18),
-                  // Navigasi rentang tanggal
+                  // Rentang tanggal aktual
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -107,7 +150,7 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
                       Column(
                         children: [
                           Text(
-                            _isMonthly ? 'Oktober 2026' : '26 Okt–1 Nov 2026',
+                            _rangeLabel(now),
                             style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
@@ -247,7 +290,7 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  // Kartu Minggu ini dalam angka
+                  // Kartu Ringkasan dalam angka
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -285,20 +328,20 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
                         ),
                         Row(
                           children: [
-                            Expanded(
+                            const Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    _isMonthly ? '6j 45m' : '1j 36m',
-                                    style: const TextStyle(
+                                    '0j 0m',
+                                    style: TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w800,
                                       color: AppColors.textDark,
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
-                                  const Text(
+                                  SizedBox(height: 2),
+                                  Text(
                                     'Total durasi',
                                     style: TextStyle(fontSize: 11, color: AppColors.textGrey),
                                   ),
@@ -310,7 +353,7 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '${(totalKm * store.weightKg).toInt()} kkal',
+                                    '$calories kkal',
                                     style: const TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w800,
@@ -377,7 +420,7 @@ class _ActivitySummaryScreenState extends State<ActivitySummaryScreen> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    '${store.totalActivities} aktivitas tercatat minggu ini. Estimasi kalori berdasarkan jenis aktivitas dan berat badanmu (${store.weightKg.toStringAsFixed(0)} kg).',
+                    '${store.totalActivities} aktivitas tercatat. Estimasi kalori berdasarkan jenis aktivitas dan berat badanmu (${store.weightKg.toStringAsFixed(0)} kg).',
                     style: const TextStyle(fontSize: 11, height: 1.4, color: AppColors.textGrey),
                   ),
                 ],

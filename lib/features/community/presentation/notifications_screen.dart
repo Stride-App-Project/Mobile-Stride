@@ -1,21 +1,70 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../data/community_store.dart';
+import 'friend_profile_screen.dart';
 
-class NotificationsScreen extends StatelessWidget {
+class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final store = CommunityStore.instance;
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
 
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  final store = CommunityStore.instance;
+  bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _isLoading = true);
+    try {
+      await store.fetchNotifications();
+    } catch (_) {
+      // Biarkan list lama jika gagal
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _handleTapNotification(AppNotificationItem item) async {
+    if (item.isUnread && item.id != null) {
+      try {
+        await store.markAllNotificationsRead(ids: [item.id!]);
+      } catch (_) {}
+    }
+
+    if (item.iconType == 'follow' &&
+        item.actorId != null &&
+        item.actorId!.isNotEmpty) {
+      try {
+        final user = await store.fetchUserProfile(item.actorId!);
+        if (!mounted) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => FriendProfileScreen(user: user),
+          ),
+        );
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal memuat profil pengguna.')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: store,
       builder: (context, _) {
-        final todayItems =
-        store.notifications.where((n) => n.section == 'Hari ini').toList();
-        final yesterdayItems =
-        store.notifications.where((n) => n.section == 'Kemarin').toList();
+        final items = store.notifications;
 
         return Scaffold(
           backgroundColor: AppColors.background,
@@ -52,37 +101,41 @@ class NotificationsScreen extends StatelessWidget {
             ],
           ),
           body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-              children: [
-                const Text(
-                  'Hari ini',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textDark,
+            child: RefreshIndicator(
+              onRefresh: _load,
+              child: _isLoading && items.isEmpty
+                  ? const Center(child: CircularProgressIndicator())
+                  : items.isEmpty
+                  ? ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(24),
+                children: const [
+                  SizedBox(height: 80),
+                  Center(
+                    child: Text(
+                      'Belum ada notifikasi.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textGrey,
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                for (final item in todayItems) ...[
-                  _NotificationTile(item: item),
-                  const SizedBox(height: 10),
                 ],
-                const SizedBox(height: 12),
-                const Text(
-                  'Kemarin',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textDark,
-                  ),
-                ),
+              )
+                  : ListView.separated(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                itemCount: items.length,
+                separatorBuilder: (_, __) =>
                 const SizedBox(height: 10),
-                for (final item in yesterdayItems) ...[
-                  _NotificationTile(item: item),
-                  const SizedBox(height: 10),
-                ],
-              ],
+                itemBuilder: (context, index) {
+                  final item = items[index];
+                  return _NotificationTile(
+                    item: item,
+                    onTap: () => _handleTapNotification(item),
+                  );
+                },
+              ),
             ),
           ),
         );
@@ -92,8 +145,13 @@ class NotificationsScreen extends StatelessWidget {
 }
 
 class _NotificationTile extends StatelessWidget {
-  const _NotificationTile({required this.item});
+  const _NotificationTile({
+    required this.item,
+    required this.onTap,
+  });
+
   final AppNotificationItem item;
+  final VoidCallback onTap;
 
   IconData _resolveIcon() => switch (item.iconType) {
     'like' => Icons.favorite,
@@ -105,72 +163,76 @@ class _NotificationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: item.isUnread
-            ? AppColors.primary.withValues(alpha: 0.08)
-            : AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
           color: item.isUnread
-              ? AppColors.primary.withValues(alpha: 0.22)
-              : AppColors.border,
+              ? AppColors.primary.withValues(alpha: 0.08)
+              : AppColors.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: item.isUnread
+                ? AppColors.primary.withValues(alpha: 0.22)
+                : AppColors.border,
+          ),
         ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.14),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(_resolveIcon(), size: 18, color: AppColors.primary),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.title,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  item.subtitle,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    height: 1.35,
-                    color: AppColors.textGrey,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  item.timeLabel,
-                  style: const TextStyle(fontSize: 11, color: AppColors.hint),
-                ),
-              ],
-            ),
-          ),
-          if (item.isUnread)
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Container(
-              width: 7,
-              height: 7,
-              margin: const EdgeInsets.only(top: 5, left: 6),
-              decoration: const BoxDecoration(
-                color: AppColors.primary,
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.14),
                 shape: BoxShape.circle,
               ),
+              child: Icon(_resolveIcon(), size: 18, color: AppColors.primary),
             ),
-        ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    item.subtitle,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      height: 1.35,
+                      color: AppColors.textGrey,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    item.timeLabel,
+                    style: const TextStyle(fontSize: 11, color: AppColors.hint),
+                  ),
+                ],
+              ),
+            ),
+            if (item.isUnread)
+              Container(
+                width: 7,
+                height: 7,
+                margin: const EdgeInsets.only(top: 5, left: 6),
+                decoration: const BoxDecoration(
+                  color: AppColors.primary,
+                  shape: BoxShape.circle,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

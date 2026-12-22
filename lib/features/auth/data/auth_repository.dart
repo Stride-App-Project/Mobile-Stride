@@ -1,5 +1,4 @@
-import 'dart:async';
-import '../../../core/services/api_service.dart';
+import '../../../core/services/api_client.dart';
 import '../domain/app_user.dart';
 
 class AuthException implements Exception {
@@ -14,10 +13,8 @@ class AuthRepository {
   AuthRepository._();
   static final AuthRepository instance = AuthRepository._();
 
+  final _api = ApiClient.instance;
   AppUser? currentUser;
-
-  bool get isAuthenticated =>
-      currentUser != null && ApiService.instance.authToken != null;
 
   Future<AppUser> register({
     required String name,
@@ -25,20 +22,26 @@ class AuthRepository {
     required String password,
   }) async {
     try {
-      final data = await ApiService.instance.register(
-        name: name,
-        email: email,
-        password: password,
-      );
+      final res = await _api.post('/auth/register', body: {
+        'name': name.trim(),
+        'email': email.trim().toLowerCase(),
+        'password': password,
+      }) as Map<String, dynamic>;
 
-      final userJson = data['user'] as Map<String, dynamic>? ?? {};
-      final user = AppUser.fromJson(userJson);
+      final token = res['token']?.toString() ?? '';
+      final userMap = (res['user'] as Map<String, dynamic>?) ?? {};
+      _api.setToken(token);
+
+      final user = AppUser(
+        name: userMap['name']?.toString() ?? name.trim(),
+        email: userMap['email']?.toString() ?? email.trim().toLowerCase(),
+      );
       currentUser = user;
       return user;
     } on ApiException catch (e) {
       throw AuthException(e.message);
-    } catch (e) {
-      throw AuthException('Gagal terhubung ke server. Periksa koneksi internet backend.');
+    } catch (_) {
+      throw const AuthException('Gagal terhubung ke server.');
     }
   }
 
@@ -47,42 +50,30 @@ class AuthRepository {
     required String password,
   }) async {
     try {
-      final data = await ApiService.instance.login(
-        email: email,
-        password: password,
+      final res = await _api.post('/auth/login', body: {
+        'email': email.trim().toLowerCase(),
+        'password': password,
+      }) as Map<String, dynamic>;
+
+      final token = res['token']?.toString() ?? '';
+      final userMap = (res['user'] as Map<String, dynamic>?) ?? {};
+      _api.setToken(token);
+
+      final user = AppUser(
+        name: userMap['name']?.toString() ?? 'Pengguna',
+        email: userMap['email']?.toString() ?? email.trim().toLowerCase(),
       );
-
-      final userJson = data['user'] as Map<String, dynamic>? ?? {};
-      var user = AppUser.fromJson(userJson);
-
-      // Ambil data profil lengkap dari GET /me
-      try {
-        final meData = await ApiService.instance.getMe();
-        user = AppUser.fromJson(meData);
-      } catch (_) {}
-
       currentUser = user;
       return user;
     } on ApiException catch (e) {
       throw AuthException(e.message);
-    } catch (e) {
-      throw AuthException('Gagal terhubung ke server. Periksa koneksi internet backend.');
-    }
-  }
-
-  Future<AppUser?> fetchProfile() async {
-    if (ApiService.instance.authToken == null) return null;
-    try {
-      final meData = await ApiService.instance.getMe();
-      currentUser = AppUser.fromJson(meData);
-      return currentUser;
     } catch (_) {
-      return currentUser;
+      throw const AuthException('Gagal terhubung ke server.');
     }
   }
 
   void logout() {
     currentUser = null;
-    ApiService.instance.authToken = null;
+    _api.setToken(null);
   }
 }

@@ -4,6 +4,7 @@ import '../../../core/utils/formatters.dart';
 import '../../tracking/presentation/tracking_map.dart';
 import '../data/activity_repository.dart';
 import '../domain/activity.dart';
+import 'route_playback_screen.dart';
 
 class ActivityDetailScreen extends StatefulWidget {
   const ActivityDetailScreen({super.key, required this.activity});
@@ -346,19 +347,60 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
               style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
             ),
             const SizedBox(height: 16),
-            MapCard(route: a.route, height: 240),
+            MapCard(
+              route: a.route,
+              height: 240,
+              onPlayPressed: a.route.length >= 2
+                  ? () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => RoutePlaybackScreen(activity: a),
+                        ),
+                      )
+                  : null,
+            ),
             const SizedBox(height: 10),
             Row(
               children: [
                 const Icon(Icons.location_on_outlined,
                     size: 14, color: AppColors.textGrey),
                 const SizedBox(width: 4),
-                Text(
-                  a.location,
-                  style:
-                  const TextStyle(fontSize: 12, color: AppColors.textGrey),
+                Expanded(
+                  child: Text(
+                    a.location,
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.textGrey),
+                  ),
                 ),
               ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: a.route.length >= 2
+                    ? () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => RoutePlaybackScreen(activity: a),
+                          ),
+                        )
+                    : null,
+                icon: const Icon(Icons.play_circle_fill, size: 20),
+                label: const Text(
+                  'Putar Ulang Rute Aktivitas',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+              ),
             ),
             const SizedBox(height: 14),
             Container(
